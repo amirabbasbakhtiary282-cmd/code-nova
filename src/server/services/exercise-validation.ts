@@ -1,4 +1,4 @@
-import { lessonExercises } from "@/content/courses";
+import { isBrowserRunnerLanguage, lessonExercises } from "@/content/courses";
 import { simpleCheck, type CodeBuffers } from "@/features/lab/exercise-check";
 
 export type ExerciseSubmissionCheck =
@@ -11,8 +11,10 @@ export type ExerciseSubmissionCheck =
  * secure judge; the sandboxed preview is not an execution boundary either.
  */
 export function checkExerciseSubmission(exerciseSlug: string, rawCode: unknown): ExerciseSubmissionCheck {
-  const exercise = lessonExercises.find((item) => item.slug === exerciseSlug);
-  if (!exercise) return { ok: false, reason: "unknown-exercise" };
+  const exercise = lessonExercises.find((item) => item.slug === exerciseSlug && item.runnerAvailable);
+  if (!exercise || !isBrowserRunnerLanguage(exercise.language)) {
+    return { ok: false, reason: "unknown-exercise" };
+  }
   if (typeof rawCode !== "string" || rawCode.length === 0 || rawCode.length > 200_000) {
     return { ok: false, reason: "invalid-code" };
   }

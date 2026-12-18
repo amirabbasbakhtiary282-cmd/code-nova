@@ -7,7 +7,7 @@ import { Header } from "@/components/layout/header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { courses } from "@/content/courses/courses";
-import { lessonExercises } from "@/content/courses";
+import { exerciseHrefFor, lessonExercises } from "@/content/courses";
 import { useExerciseProgress, useUserProgress } from "@/features/progress/hooks";
 
 const levelLabels: Record<"beginner" | "intermediate" | "advanced", string> = {
@@ -22,12 +22,16 @@ function ExerciseCard({
   level,
   slug,
   courseSlug,
+  lessonSlug,
+  runnerAvailable,
 }: {
   title: string;
   description: string;
   level: "beginner" | "intermediate" | "advanced";
   slug: string;
   courseSlug: string;
+  lessonSlug: string;
+  runnerAvailable: boolean;
 }) {
   const { completed } = useExerciseProgress(slug);
   const course = courses.find((item) => item.slug === courseSlug);
@@ -43,8 +47,8 @@ function ExerciseCard({
       </div>
       <CardBody className="mt-2">{description}</CardBody>
       <p className="mt-2 text-xs text-muted-foreground">دوره: {course?.title ?? courseSlug}</p>
-      <Link href={`/lab?exercise=${slug}`} className="mt-3 inline-block text-sm text-primary">
-        حل در آزمایشگاه ←
+      <Link href={exerciseHrefFor({ runnerAvailable, slug, courseSlug, lessonSlug })} className="mt-3 inline-block text-sm text-primary">
+        {runnerAvailable ? "حل در آزمایشگاه مرورگر ←" : "مشاهده کد و راهنمای تمرین ←"}
       </Link>
     </Card>
   );
@@ -113,6 +117,8 @@ export default function ExercisesPage() {
                 level={exercise.level}
                 slug={exercise.slug}
                 courseSlug={exercise.courseSlug}
+                lessonSlug={exercise.lessonSlug}
+                runnerAvailable={exercise.runnerAvailable}
               />
             ))}
           </div>

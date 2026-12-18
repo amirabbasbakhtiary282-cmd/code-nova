@@ -7,7 +7,7 @@ import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { lessonExercises, lessonsByCourse } from "@/content/courses";
+import { exerciseHrefFor, lessonExercises, lessonsByCourse } from "@/content/courses";
 import { useUserProgress } from "@/features/progress/hooks";
 import { localDayISO } from "@/features/progress/storage";
 
@@ -128,8 +128,8 @@ export default function DashboardPage() {
             <CardBody className="mt-2">بر اساس درس‌های ناتمام تو پیشنهاد شده‌اند.</CardBody>
             <div className="mt-4 flex flex-wrap gap-2">
               {suggestedExercises.map((exercise) => (
-                <Link key={exercise.slug} href={`/lab?exercise=${exercise.slug}`} className="rounded-lg border border-primary/25 px-3 py-2 text-xs text-primary hover:bg-primary/10">
-                  {exercise.title}
+                <Link key={exercise.slug} href={exerciseHrefFor(exercise)} className="rounded-lg border border-primary/25 px-3 py-2 text-xs text-primary hover:bg-primary/10">
+                  {exercise.runnerAvailable ? exercise.title : `${exercise.title} · کد نمایشی`}
                 </Link>
               ))}
             </div>

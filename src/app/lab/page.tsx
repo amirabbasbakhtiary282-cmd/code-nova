@@ -9,7 +9,7 @@ import { Header } from "@/components/layout/header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { lessonExercises } from "@/content/courses";
+import { exerciseHrefFor, isBrowserRunnerLanguage, lessonExercises } from "@/content/courses";
 import { useExerciseProgress } from "@/features/progress/hooks";
 import { simpleCheck, type CodeBuffers, type LabMode } from "@/features/lab/exercise-check";
 
@@ -310,8 +310,13 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
 function LabContent() {
   const searchParams = useSearchParams();
   const exerciseSlug = searchParams.get("exercise");
-  const foundExercise = lessonExercises.find((item) => item.slug === exerciseSlug) ?? null;
-  const invalidExercise = Boolean(exerciseSlug && !foundExercise);
+  const selectedExercise = lessonExercises.find((item) => item.slug === exerciseSlug) ?? null;
+  const foundExercise =
+    selectedExercise?.runnerAvailable && isBrowserRunnerLanguage(selectedExercise.language)
+      ? selectedExercise
+      : null;
+  const unsupportedExercise = Boolean(selectedExercise && !foundExercise);
+  const invalidExercise = Boolean(exerciseSlug && !selectedExercise);
 
   const [freeMode, setFreeMode] = useState<LabMode>("htmlcss");
   const [theme, setTheme] = useState<"vs-dark" | "light">("vs-dark");
@@ -335,6 +340,12 @@ function LabContent() {
             تمرین انتخاب‌شده نامعتبر است. <Link href="/exercises" className="underline">بازگشت به لیست تمرین‌ها</Link>
           </Alert>
         ) : null}
+        {unsupportedExercise && selectedExercise ? (
+          <Alert variant="warning" className="mt-4">
+            Runner این زبان هنوز در دسترس نیست؛ تمرین فقط برای مطالعه است. {" "}
+            <Link href={exerciseHrefFor(selectedExercise)} className="underline">مشاهده کد و راهنما در درس</Link>
+          </Alert>
+        ) : null}
 
         {foundExercise ? (
           <div className="mt-4 rounded-xl border border-white/10 bg-surface/70 p-4">
@@ -344,10 +355,10 @@ function LabContent() {
               <p className="text-sm font-semibold">{foundExercise.title}</p>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">{foundExercise.description}</p>
-            <p className="mt-2 text-xs text-info">خروجی مورد انتظار: {foundExercise.expectedHint}</p>
+            <p className="mt-2 text-xs text-info">راهنمای بررسی: {foundExercise.expectedHint}</p>
             {foundExercise.hint ? <p className="mt-1 text-xs text-warning">راهنمایی (نه جواب کامل): {foundExercise.hint}</p> : null}
           </div>
-        ) : (
+        ) : !unsupportedExercise ? (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {(Object.keys(modeLabels) as LabMode[]).map((item) => (
               <Button key={item} size="sm" variant={freeMode === item ? "primary" : "outline"} onClick={() => setFreeMode(item)} aria-label={`انتخاب ${modeLabels[item]}`}>
@@ -364,9 +375,9 @@ function LabContent() {
               <option value="light">light</option>
             </select>
           </div>
-        )}
+        ) : null}
 
-        {!invalidExercise ? (
+        {!invalidExercise && !unsupportedExercise ? (
           <LabWorkspace
             key={`${scope}|${mode}`}
             scope={scope}

@@ -8,16 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useCourseProgress } from "@/features/progress/hooks";
-import type { Lesson } from "@/types";
+import type { Course, Lesson } from "@/types";
 
 interface CourseDetailClientProps {
-  courseSlug: string;
-  courseTitle: string;
-  courseDescription: string;
+  course: Course;
   lessons: Lesson[];
+  nextCourseTitle?: string;
 }
 
-export function CourseDetailClient({ courseSlug, courseTitle, courseDescription, lessons }: CourseDetailClientProps) {
+export function CourseDetailClient({ course, lessons, nextCourseTitle }: CourseDetailClientProps) {
+  const { slug: courseSlug, title: courseTitle, description: courseDescription } = course;
   const [unlockAll, setUnlockAll] = useState(false);
   const [lockedHint, setLockedHint] = useState<string>("");
   const lessonSlugs = lessons.map((lesson) => lesson.slug);
@@ -27,6 +27,33 @@ export function CourseDetailClient({ courseSlug, courseTitle, courseDescription,
     <motion.main initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-4xl px-4 py-16">
       <h1 className="text-3xl font-bold">{courseTitle}</h1>
       <p className="mt-3 text-muted-foreground">{courseDescription}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Badge variant={course.runnerAvailability === "browser" ? "success" : "warning"}>
+          {course.runnerAvailability === "browser" ? "آزمایشگاه مرورگر فعال" : "کدها نمایشی‌اند؛ Runner این زبان فعال نیست"}
+        </Badge>
+        <Badge variant="neutral">{course.lessonCount} درس · {course.durationMinutes} دقیقه</Badge>
+      </div>
+
+      {course.finalProject ? (
+        <Card className="mt-6 border-primary/25 bg-surface/75">
+          <CardTitle>پروژه پایانی: {course.finalProject.title}</CardTitle>
+          <CardBody className="mt-2">{course.finalProject.brief}</CardBody>
+          <h2 className="mt-4 text-sm font-semibold">الزامات</h2>
+          <ul className="mt-2 list-disc space-y-2 pr-5 text-sm text-muted-foreground">
+            {course.finalProject.requirements.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <h2 className="mt-4 text-sm font-semibold">موارد تحویلی</h2>
+          <ul className="mt-2 list-disc space-y-2 pr-5 text-sm text-muted-foreground">
+            {course.finalProject.deliverables.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </Card>
+      ) : null}
+
+      {course.nextCourseSlug ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          مسیر پیشنهادی بعدی: <Link className="text-primary hover:underline" href={`/courses/${course.nextCourseSlug}`}>{nextCourseTitle ?? course.nextCourseSlug}</Link>
+        </p>
+      ) : null}
 
       <div className="mt-6 rounded-xl border border-white/10 bg-surface/70 p-4">
         <div className="mb-2 flex items-center justify-between text-sm text-muted-foreground">
