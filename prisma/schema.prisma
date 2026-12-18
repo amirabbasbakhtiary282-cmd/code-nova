@@ -50,14 +50,21 @@ model UserRole {
 }
 
 model Course {
-  id          Int      @id @default(autoincrement())
-  slug        String   @unique @db.VarChar(120)
-  title       String   @db.VarChar(190)
-  description String   @db.Text
-  language    String   @db.VarChar(40)
-  level       String   @db.VarChar(30)
-  published   Boolean  @default(true)
-  createdAt   DateTime @default(now()) @map("created_at")
+  id                      Int      @id @default(autoincrement())
+  slug                    String   @unique @db.VarChar(120)
+  title                   String   @db.VarChar(190)
+  description             String   @db.Text
+  language                String   @db.VarChar(40)
+  level                   String   @db.VarChar(30)
+  published               Boolean  @default(true)
+  orderIndex              Int      @default(0) @map("order_index")
+  lessonCount             Int      @default(0) @map("lesson_count")
+  durationMinutes         Int      @default(0) @map("duration_minutes")
+  runnerAvailability      String   @default("display-only") @map("runner_availability") @db.VarChar(20)
+  prerequisiteCourseSlugs String   @map("prerequisite_course_slugs") @db.Text
+  nextCourseSlug          String?  @map("next_course_slug") @db.VarChar(120)
+  finalProject            String   @map("final_project") @db.Text
+  createdAt               DateTime @default(now()) @map("created_at")
 
   lessons     Lesson[]
   exercises   Exercise[]
@@ -67,16 +74,24 @@ model Course {
 }
 
 model Lesson {
-  id              Int    @id @default(autoincrement())
-  courseId        Int    @map("course_id")
-  slug            String @db.VarChar(120)
-  title           String @db.VarChar(190)
-  order           Int    @map("order_index")
-  durationMinutes Int    @map("duration_minutes")
-  content         String @db.Text
-  codeExample     String @map("code_example") @db.Text // JSON: {language, code, outputPreview?}
-  keyPoints       String @map("key_points") @db.Text // JSON: string[]
-  exercise        String @db.Text // JSON: LessonExercise[] (single legacy exercise is stored as a one-item array)
+  id                 Int    @id @default(autoincrement())
+  courseId           Int    @map("course_id")
+  slug               String @db.VarChar(120)
+  title              String @db.VarChar(190)
+  order              Int    @map("order_index")
+  durationMinutes    Int    @map("duration_minutes")
+  content            String @db.Text
+  codeExample        String @map("code_example") @db.Text // JSON: LessonCodeExample
+  keyPoints          String @map("key_points") @db.Text // JSON: string[]
+  exercise           String @db.Text // JSON: LessonExercise[]
+  whyItMatters       String @map("why_it_matters") @db.Text
+  prerequisites      String @db.Text
+  secondCodeExample  String @map("second_code_example") @db.Text // JSON: LessonCodeExample
+  mistakes           String @db.Text // JSON: CommonMistake[]
+  nextLessonHint     String @map("next_lesson_hint") @db.Text
+  stuckHints         String @map("stuck_hints") @db.Text // JSON: string[]
+  relatedLessonSlug  String @default("") @map("related_lesson_slug") @db.VarChar(120)
+  relatedCourseSlug  String? @map("related_course_slug") @db.VarChar(120)
 
   course         Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
   exercises      Exercise[]
@@ -89,16 +104,20 @@ model Lesson {
 }
 
 model Exercise {
-  id           Int     @id @default(autoincrement())
-  courseId     Int     @map("course_id")
-  lessonId     Int?    @map("lesson_id")
-  slug         String  @unique @db.VarChar(190)
-  title        String  @db.VarChar(190)
-  description  String  @db.Text
-  language     String  @db.VarChar(40)
-  level        String  @db.VarChar(30)
-  starterCode  String  @map("starter_code") @db.Text
-  expectedHint String  @map("expected_hint") @db.Text
+  id              Int     @id @default(autoincrement())
+  courseId        Int     @map("course_id")
+  lessonId        Int?    @map("lesson_id")
+  slug            String  @unique @db.VarChar(190)
+  title           String  @db.VarChar(190)
+  description     String  @db.Text
+  language        String  @db.VarChar(40)
+  level           String  @db.VarChar(30)
+  starterCode     String  @map("starter_code") @db.Text
+  expectedHint    String  @map("expected_hint") @db.Text
+  steps           String  @db.Text // JSON: ordered exercise guidance
+  hint            String? @db.Text
+  difficulty      String  @default("easy") @db.VarChar(20)
+  runnerAvailable Boolean @default(false) @map("runner_available")
 
   course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lesson      Lesson?       @relation(fields: [lessonId], references: [id], onDelete: SetNull)

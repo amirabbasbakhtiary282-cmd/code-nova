@@ -38,6 +38,13 @@ export const courses = sqliteTable("courses", {
   language: text("language").notNull(),
   level: text("level").notNull(),
   published: integer("published", { mode: "boolean" }).notNull().default(true),
+  orderIndex: integer("order_index").notNull().default(0),
+  lessonCount: integer("lesson_count").notNull().default(0),
+  durationMinutes: integer("duration_minutes").notNull().default(0),
+  runnerAvailability: text("runner_availability").notNull().default("display-only"),
+  prerequisiteCourseSlugs: text("prerequisite_course_slugs").notNull().default("[]"), // JSON: string[]
+  nextCourseSlug: text("next_course_slug"),
+  finalProject: text("final_project").notNull().default("{}"), // JSON: FinalProject
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
@@ -57,7 +64,15 @@ export const lessons = sqliteTable(
     content: text("content").notNull(),
     codeExample: text("code_example").notNull(), // JSON: {language, code, outputPreview?}
     keyPoints: text("key_points").notNull(), // JSON: string[]
-    exercise: text("exercise").notNull(), // JSON: LessonExercise[] (normalized array; legacy single exercise stored as [exercise])
+    exercise: text("exercise").notNull(), // JSON: LessonExercise[]
+    whyItMatters: text("why_it_matters").notNull().default(""),
+    prerequisites: text("prerequisites").notNull().default(""),
+    secondCodeExample: text("second_code_example").notNull().default("{}"), // JSON: LessonCodeExample
+    mistakes: text("mistakes").notNull().default("[]"), // JSON: CommonMistake[]
+    nextLessonHint: text("next_lesson_hint").notNull().default(""),
+    stuckHints: text("stuck_hints").notNull().default("[]"), // JSON: string[]
+    relatedLessonSlug: text("related_lesson_slug").notNull().default(""),
+    relatedCourseSlug: text("related_course_slug"),
   },
   (t) => [uniqueIndex("lessons_course_slug_idx").on(t.courseId, t.slug)],
 );
@@ -77,6 +92,10 @@ export const exercises = sqliteTable(
     level: text("level").notNull(),
     starterCode: text("starter_code").notNull(),
     expectedHint: text("expected_hint").notNull(),
+    steps: text("steps").notNull().default("[]"), // JSON: ordered exercise guidance
+    hint: text("hint"),
+    difficulty: text("difficulty").notNull().default("easy"),
+    runnerAvailable: integer("runner_available", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [uniqueIndex("exercises_slug_idx").on(t.slug)],
 );

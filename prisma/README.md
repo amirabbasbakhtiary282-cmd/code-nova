@@ -32,7 +32,13 @@
 npm install
 
 # 2) ساخت جداول + تولید کلاینت در generated/prisma
-npx prisma migrate dev --name init
+#    مهاجرت‌های ثبت‌شده: baseline اولیه و metadata دوره/درس/تمرین
+npx prisma migrate dev
+
+# اگر پایگاه داده از قبل با schema قدیمی Prisma ساخته شده ولی history مهاجرت ندارد:
+# ابتدا backup بگیر، baseline را resolve کن و فقط migration افزایشی را اجرا کن.
+# npx prisma migrate resolve --applied 20261110000000_init
+# npx prisma migrate deploy
 
 # 3) کپی پیاده‌سازی مرجع به لایه repository
 cp prisma/reference/prisma-repositories.ts src/server/repositories/prisma.ts

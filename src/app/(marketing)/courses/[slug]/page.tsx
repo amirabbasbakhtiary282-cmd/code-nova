@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { CourseDetailClient } from "@/components/learning/course-detail-client";
 import { courses } from "@/content/courses/courses";
-import { lessonsByCourse } from "@/content/courses";
+import { getLessonsForCourse } from "@/content/courses";
 
 export default async function CourseDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -11,14 +11,12 @@ export default async function CourseDetailPage({ params }: { params: Promise<{ s
     notFound();
   }
 
-  const lessons = lessonsByCourse[slug] ?? [];
+  const lessons = getLessonsForCourse(slug) ?? [];
+  const nextCourseTitle = course.nextCourseSlug
+    ? courses.find((item) => item.slug === course.nextCourseSlug)?.title
+    : undefined;
 
   return (
-    <CourseDetailClient
-      courseSlug={slug}
-      courseTitle={course.title}
-      courseDescription={course.description}
-      lessons={lessons}
-    />
+    <CourseDetailClient course={course} lessons={lessons} nextCourseTitle={nextCourseTitle} />
   );
 }

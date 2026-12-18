@@ -1,5 +1,43 @@
 export type CourseLevel = "beginner" | "intermediate" | "advanced";
-export type CourseLanguage = "html" | "css" | "javascript";
+
+/**
+ * Course content can be displayed for every language; only browser HTML, CSS,
+ * and JavaScript currently have an executable CodeNova lab.
+ */
+export type CourseLanguage =
+  | "html"
+  | "css"
+  | "javascript"
+  | "react"
+  | "git"
+  | "typescript"
+  | "nodejs"
+  | "python"
+  | "sql"
+  | "algorithms";
+
+export type CodeLanguage =
+  | "html"
+  | "css"
+  | "javascript"
+  | "jsx"
+  | "typescript"
+  | "tsx"
+  | "shell"
+  | "python"
+  | "sql"
+  | "json"
+  | "text";
+
+export type RunnerAvailability = "browser" | "display-only";
+export type BrowserRunnerLanguage = Extract<CodeLanguage, "html" | "css" | "javascript">;
+
+export interface FinalProject {
+  title: string;
+  brief: string;
+  requirements: string[];
+  deliverables: string[];
+}
 
 export interface Course {
   id: string;
@@ -11,29 +49,42 @@ export interface Course {
   lessonCount: number;
   durationMinutes: number;
   published: boolean;
+  order: number;
+  runnerAvailability: RunnerAvailability;
+  prerequisiteCourseSlugs: string[];
+  nextCourseSlug?: string;
+  finalProject: FinalProject;
 }
 
 export interface LessonCodeExample {
-  language: CourseLanguage;
+  language: CodeLanguage;
   code: string;
+  /** Short Persian caption shown above the example. */
+  caption: string;
+  /** Explains what to notice beyond the Persian line comments when needed. */
+  explanation?: string;
+  /** Plain-text result when the result can be proven from the code. */
+  expectedOutput?: string;
+  /** Complete HTML document for an HTML preview; retained for existing content. */
   outputPreview?: string;
-  /** Short Persian caption shown above the example (e.g. «مثال ساده»). */
-  caption?: string;
+  /** Fixture markup used to demonstrate a CSS/DOM example in the browser lab. */
+  previewHtml?: string;
 }
 
-/** One practical exercise attached to a lesson (a lesson has ≥2 in the new standard). */
+/** One practical exercise attached to a lesson. */
 export interface LessonExercise {
   title: string;
   description: string;
   starterCode: string;
   expectedHint: string;
-  /** A nudge toward the solution — never the full answer. */
+  /** Two or more incremental nudges; never the full answer. */
+  steps: [string, string, ...string[]];
+  /** Older lessons can keep an additional short hint while migrating. */
   hint?: string;
-  /** easy = concept repetition, challenge = combines with previous lessons. */
-  difficulty?: "easy" | "challenge";
+  difficulty: "easy" | "challenge";
 }
 
-/** A common beginner mistake: what it is, why it's wrong, how to fix it. */
+/** A common beginner mistake: what it is, why it is wrong, and how to fix it. */
 export interface CommonMistake {
   mistake: string;
   why: string;
@@ -48,35 +99,32 @@ export interface Lesson {
   order: number;
   durationMinutes: number;
 
-  /** «چرا این موضوع را یاد می‌گیریم؟» — one real-world motivated paragraph. */
-  whyItMatters?: string;
-  /** «قبل از این درس باید بدانی...» — omitted/empty for the very first lesson. */
-  prerequisites?: string;
+  /** Why the concept matters in real projects. */
+  whyItMatters: string;
+  /** Explain the learner's starting point; first lessons may say there is none. */
+  prerequisites: string;
 
-  /** Main teaching body: ≥4 real paragraphs, Markdown (**bold** for new terms). */
+  /** Main teaching body: Persian Markdown, concept-first and beginner friendly. */
   content: string;
 
-  /** Simple worked example (5–10 lines), runnable in /lab. */
+  /** Each lesson carries two worked code examples with Persian comments. */
   codeExample: LessonCodeExample;
-  /** Intermediate example building on the simple one. */
-  secondCodeExample?: LessonCodeExample;
+  secondCodeExample: LessonCodeExample;
 
-  /** ≥3 beginner mistakes with cause and fix. */
-  mistakes?: CommonMistake[];
-  /** ≥4 complete-sentence takeaways. */
-  keyPoints: string[];
+  /** At least three mistakes with cause and correction. */
+  mistakes: [CommonMistake, CommonMistake, CommonMistake, ...CommonMistake[]];
+  /** At least four learner takeaways. */
+  keyPoints: [string, string, string, string, ...string[]];
 
-  /** New standard: ≥2 exercises (easy + challenge). */
-  exercises?: LessonExercise[];
-  /** Legacy single exercise (CSS/JS courses until they are upgraded). */
-  exercise?: LessonExercise;
+  /** Exactly one easy exercise followed by one combined challenge. */
+  exercises: [LessonExercise, LessonExercise];
 
-  /** 2–3 sentence wrap-up. */
-  summary?: string;
-  /** «در درس بعد چه یاد می‌گیری؟» */
-  nextLessonHint?: string;
-  /** 2–3 hints for when the learner is stuck. */
-  stuckHints?: string[];
-  /** Slug of a related earlier lesson, linked in the «اگر گیر کردی» box. */
-  relatedLessonSlug?: string;
+  /** Short recap and a preview of what follows. */
+  summary: string;
+  nextLessonHint: string;
+  stuckHints: [string, string, ...string[]];
+
+  /** Related review lesson. Omit relatedCourseSlug for a same-course link. */
+  relatedLessonSlug: string;
+  relatedCourseSlug?: string;
 }

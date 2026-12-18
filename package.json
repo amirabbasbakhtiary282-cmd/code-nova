@@ -9,7 +9,9 @@
     "prestart": "node scripts/copy-fonts.mjs",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa:content": "tsx --tsconfig tsconfig.json scripts/qa-course-content.ts",
+    "qa:db": "tsx --tsconfig tsconfig.json scripts/qa-db-content.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
@@ -44,6 +46,7 @@
     "postcss": "8.5.32",
     "prisma": "^7.10.1",
     "tailwindcss": "4.1.17",
+    "tsx": "^4.23.15",
     "typescript": "5.9.3"
   },
   "overrides": {

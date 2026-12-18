@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { exercisesOf, exerciseSlugFor } from "@/content/courses";
+import { exercisesOf, exerciseHrefFor, exerciseSlugFor, isBrowserRunnerLanguage } from "@/content/courses";
 import { useCourseProgress, useLessonProgress } from "@/features/progress/hooks";
 import type { Lesson, LessonCodeExample, LessonExercise } from "@/types";
 
@@ -22,6 +22,11 @@ interface LessonViewClientProps {
   lesson: Lesson;
   allLessons: Lesson[];
   nextLessonSlug?: string;
+  runnerAvailable: boolean;
+  nextCourseSlug?: string;
+  nextCourseTitle?: string;
+  relatedLesson?: Lesson;
+  relatedCourseSlug?: string;
 }
 
 function buildPreviewDoc(example: LessonCodeExample) {
@@ -29,16 +34,29 @@ function buildPreviewDoc(example: LessonCodeExample) {
     return example.outputPreview ?? example.code;
   }
   if (example.language === "css") {
-    return `<!doctype html><html><head><style>${example.code}</style></head><body><div class='card'>نمونه خروجی CSS</div><h2>عنوان نمونه</h2><p>این متن برای مشاهده استایل است.</p></body></html>`;
+    const fixture = example.previewHtml ?? "<div class='card'>نمونه خروجی CSS</div>";
+    const safeCss = example.code.replace(/<\/style>/gi, "<\\/style>");
+    return `<!doctype html><html lang='fa' dir='rtl'><head><meta charset='utf-8'><style>${safeCss}</style></head><body>${fixture}</body></html>`;
   }
 
   const safeCode = example.code.replace(/<\/script>/gi, "<\\/script>");
-  return `<!doctype html><html><body><h3>خروجی JavaScript</h3><pre id='out'></pre><script>const oldLog = console.log;console.log=(...args)=>{document.getElementById('out').textContent += args.join(' ') + '\\n';oldLog(...args);};${safeCode}</script></body></html>`;
+  const fixture = example.previewHtml ?? "";
+  return `<!doctype html><html lang='fa' dir='rtl'><body>${fixture}<h3>خروجی کنسول</h3><pre id='out'></pre><script>const oldLog = console.log;const formatLogValue=(value)=>{if(typeof value==='string')return value;if(value===undefined)return 'undefined';try{const json=JSON.stringify(value);return json===undefined?String(value):json;}catch{return String(value);}};console.log=(...args)=>{document.getElementById('out').textContent += args.map(formatLogValue).join(' ') + '\\n';oldLog(...args);};${safeCode}</script></body></html>`;
 }
 
 /** Read-only code + live output for one worked example (simple or intermediate). */
-function CodeExampleCard({ example, lessonSlug, fallbackTitle }: { example: LessonCodeExample; lessonSlug: string; fallbackTitle: string }) {
-  const previewDoc = useMemo(() => buildPreviewDoc(example), [example]);
+function CodeExampleCard({
+  example,
+  lessonSlug,
+  fallbackTitle,
+  canRun,
+}: {
+  example: LessonCodeExample;
+  lessonSlug: string;
+  fallbackTitle: string;
+  canRun: boolean;
+}) {
+  const previewDoc = useMemo(() => (canRun ? buildPreviewDoc(example) : ""), [canRun, example]);
   const [runId, setRunId] = useState(0);
   const languageLabel = example.language.toUpperCase();
 
@@ -47,8 +65,9 @@ function CodeExampleCard({ example, lessonSlug, fallbackTitle }: { example: Less
       <div className="flex flex-wrap items-center gap-2">
         <CardTitle>{example.caption ?? fallbackTitle}</CardTitle>
         <Badge variant="neutral">{languageLabel}</Badge>
+        {!canRun ? <Badge variant="warning">نمایش کد</Badge> : null}
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className={`mt-4 grid gap-4 ${canRun ? "lg:grid-cols-2" : ""}`}>
         <div className="h-72 overflow-hidden rounded-lg border border-white/10" dir="ltr">
           <Editor
             language={example.language === "javascript" ? "javascript" : example.language}
@@ -57,27 +76,49 @@ function CodeExampleCard({ example, lessonSlug, fallbackTitle }: { example: Less
             options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, fontFamily: "var(--font-mono)" }}
           />
         </div>
-        <div className="overflow-hidden rounded-lg border border-white/10 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-700" dir="ltr">
-            <span>Output</span>
-            <Button size="sm" variant="outline" onClick={() => setRunId((id) => id + 1)}>
-              اجرا
-            </Button>
+        {canRun ? (
+          <div className="overflow-hidden rounded-lg border border-white/10 bg-white">
+            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-700" dir="ltr">
+              <span>Output</span>
+              <Button size="sm" variant="outline" onClick={() => setRunId((id) => id + 1)}>
+                اجرا
+              </Button>
+            </div>
+            <iframe key={runId} title={`preview-${lessonSlug}-${runId}`} className="h-60 w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
           </div>
-          <iframe key={runId} title={`preview-${lessonSlug}-${runId}`} className="h-60 w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
-        </div>
+        ) : null}
       </div>
+      {canRun && example.expectedOutput ? (
+        <div className="mt-3 rounded-lg border border-white/10 bg-surface-elevated p-3">
+          <p className="text-xs font-semibold text-muted-foreground">خروجی قابل‌استنتاج از این مثال</p>
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-xs text-foreground" dir="auto">{example.expectedOutput}</pre>
+        </div>
+      ) : null}
     </Card>
   );
 }
 
 /** One exercise block: problem, starter code, expected-output hint and a nudge (never the answer). */
-function ExerciseBlock({ exercise, index, courseSlug, lessonSlug }: { exercise: LessonExercise; index: number; courseSlug: string; lessonSlug: string }) {
+function ExerciseBlock({
+  exercise,
+  index,
+  courseSlug,
+  lessonSlug,
+  runnerAvailable,
+}: {
+  exercise: LessonExercise;
+  index: number;
+  courseSlug: string;
+  lessonSlug: string;
+  runnerAvailable: boolean;
+}) {
   const labSlug = exerciseSlugFor(courseSlug, lessonSlug, index);
   const isChallenge = exercise.difficulty === "challenge";
+  const canRun = runnerAvailable;
+  const href = exerciseHrefFor({ runnerAvailable: canRun, slug: labSlug, courseSlug, lessonSlug });
 
   return (
-    <div className="rounded-lg border border-white/10 bg-surface-elevated/60 p-4">
+    <div id={labSlug} className="scroll-mt-24 rounded-lg border border-white/10 bg-surface-elevated/60 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={isChallenge ? "warning" : "info"}>{isChallenge ? "چالش ترکیبی" : "تمرین ساده"}</Badge>
         <h4 className="text-sm font-bold text-foreground">{exercise.title}</h4>
@@ -88,26 +129,40 @@ function ExerciseBlock({ exercise, index, courseSlug, lessonSlug }: { exercise: 
           <pre className="overflow-x-auto whitespace-pre-wrap">{exercise.starterCode}</pre>
         </div>
       ) : null}
-      <p className="mt-2 text-xs text-info">خروجی مورد انتظار: {exercise.expectedHint}</p>
-      {exercise.hint ? <p className="mt-1 text-xs text-warning">راهنمایی (نه جواب کامل!): {exercise.hint}</p> : null}
-      <Link href={`/lab?exercise=${labSlug}`} className="mt-3 inline-block text-sm text-primary">
-        حل تمرین در آزمایشگاه ←
-      </Link>
+      <p className="mt-2 text-xs text-info">راهنمای بررسی: {exercise.expectedHint}</p>
+      <ol className="mt-3 list-decimal space-y-2 pr-5 text-xs leading-relaxed text-muted-foreground">
+        {exercise.steps.map((step) => <li key={step}>{step}</li>)}
+      </ol>
+      {exercise.hint ? <p className="mt-2 text-xs text-warning">راهنمای تکمیلی: {exercise.hint}</p> : null}
+      {canRun ? (
+        <Link href={href} className="mt-3 inline-block text-sm text-primary">
+          حل تمرین در آزمایشگاه مرورگر ←
+        </Link>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">کد این تمرین برای مطالعه است؛ Runner این زبان در دسترس نیست.</p>
+      )}
     </div>
   );
 }
 
-export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, nextLessonSlug }: LessonViewClientProps) {
+export function LessonViewClient({
+  courseSlug,
+  courseTitle,
+  lesson,
+  allLessons,
+  nextLessonSlug,
+  runnerAvailable,
+  nextCourseSlug,
+  nextCourseTitle,
+  relatedLesson,
+  relatedCourseSlug,
+}: LessonViewClientProps) {
   const lessonProgress = useLessonProgress(courseSlug, lesson.slug);
   const courseProgress = useCourseProgress(
     courseSlug,
     allLessons.map((item) => item.slug),
   );
   const exercises = useMemo(() => exercisesOf(lesson), [lesson]);
-  const relatedLesson = useMemo(
-    () => (lesson.relatedLessonSlug ? allLessons.find((item) => item.slug === lesson.relatedLessonSlug) : undefined),
-    [allLessons, lesson.relatedLessonSlug],
-  );
   const nextLesson = useMemo(
     () => (nextLessonSlug ? allLessons.find((item) => item.slug === nextLessonSlug) : undefined),
     [allLessons, nextLessonSlug],
@@ -166,9 +221,19 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
         <ReactMarkdown>{lesson.content}</ReactMarkdown>
       </article>
 
-      <CodeExampleCard example={lesson.codeExample} lessonSlug={lesson.slug} fallbackTitle={`مثال کد (${lesson.codeExample.language.toUpperCase()})`} />
+      <CodeExampleCard
+        example={lesson.codeExample}
+        lessonSlug={lesson.slug}
+        fallbackTitle={`مثال کد (${lesson.codeExample.language.toUpperCase()})`}
+        canRun={runnerAvailable && isBrowserRunnerLanguage(lesson.codeExample.language)}
+      />
       {lesson.secondCodeExample ? (
-        <CodeExampleCard example={lesson.secondCodeExample} lessonSlug={`${lesson.slug}-b`} fallbackTitle="مثال متوسط" />
+        <CodeExampleCard
+          example={lesson.secondCodeExample}
+          lessonSlug={`${lesson.slug}-b`}
+          fallbackTitle="مثال متوسط"
+          canRun={runnerAvailable && isBrowserRunnerLanguage(lesson.secondCodeExample.language)}
+        />
       ) : null}
 
       {lesson.mistakes && lesson.mistakes.length > 0 ? (
@@ -211,11 +276,18 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
         <Card className="mt-8 border-white/10 bg-surface/75">
           <CardTitle>تمرین‌های درس ({exercises.length})</CardTitle>
           <p className="mt-2 text-xs text-muted-foreground">
-            اول تمرین ساده را حل کن، بعد سراغ چالش برو. راهنمایی‌ها عمداً جواب کامل نمی‌دهند — خودت کد را بساز و در آزمایشگاه اجرا کن.
+            اول تمرین ساده را حل کن، بعد سراغ چالش برو. راهنمایی‌ها عمداً جواب کامل نمی‌دهند — {runnerAvailable && isBrowserRunnerLanguage(lesson.codeExample.language) ? "کد را در آزمایشگاه مرورگر اجرا کن." : "کدها در این نسخه فقط برای مطالعه نمایش داده می‌شوند."}
           </p>
           <div className="mt-4 space-y-4">
             {exercises.map((exercise, index) => (
-              <ExerciseBlock key={exerciseSlugFor(courseSlug, lesson.slug, index)} exercise={exercise} index={index} courseSlug={courseSlug} lessonSlug={lesson.slug} />
+              <ExerciseBlock
+                key={exerciseSlugFor(courseSlug, lesson.slug, index)}
+                exercise={exercise}
+                index={index}
+                courseSlug={courseSlug}
+                lessonSlug={lesson.slug}
+                runnerAvailable={runnerAvailable && isBrowserRunnerLanguage(lesson.codeExample.language)}
+              />
             ))}
           </div>
         </Card>
@@ -227,7 +299,12 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{lesson.summary}</p>
           {lesson.nextLessonHint ? (
             <p className="mt-3 border-t border-white/10 pt-3 text-xs leading-relaxed text-info">
-              در درس بعد{nextLesson ? ` («${nextLesson.title}»)` : ""}: {lesson.nextLessonHint}
+              {nextLesson
+                ? `در درس بعد («${nextLesson.title}»): `
+                : nextCourseSlug
+                  ? `پس از پایان این دوره («${nextCourseTitle ?? nextCourseSlug}»): `
+                  : "پایان دوره: "}
+              {lesson.nextLessonHint}
             </p>
           ) : null}
         </Card>
@@ -245,7 +322,7 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
             ))}
           </ul>
           {relatedLesson ? (
-            <Link href={`/learn/${courseSlug}/${relatedLesson.slug}`} className="mt-3 inline-flex items-center gap-1 text-sm text-primary">
+            <Link href={`/learn/${relatedCourseSlug ?? courseSlug}/${relatedLesson.slug}`} className="mt-3 inline-flex items-center gap-1 text-sm text-primary">
               <Lightbulb className="h-3.5 w-3.5" aria-hidden />
               مرور درس مرتبط: {relatedLesson.title}
             </Link>
@@ -255,7 +332,9 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
 
       {!lessonProgress.completed ? (
         <Alert variant="warning" className="mt-6">
-          برای فعال شدن درس بعدی، این درس را کامل‌شده علامت بزن.
+          {nextLessonSlug
+            ? "برای فعال شدن درس بعدی، این درس را کامل‌شده علامت بزن."
+            : "برای ثبت پایان دوره و ادامه مسیر، این درس را کامل‌شده علامت بزن."}
         </Alert>
       ) : null}
 
@@ -281,11 +360,25 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
               </Button>
             )
           ) : (
-            <div className="flex items-center gap-2">
-              <Badge variant="success">پایان این دوره</Badge>
-              <Link href={`/courses/${courseSlug}`}>
-                <Button variant="outline">بازگشت به دوره</Button>
-              </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={lessonProgress.completed ? "success" : "warning"}>
+                {lessonProgress.completed ? "پایان این دوره" : "آخرین درس این دوره"}
+              </Badge>
+              {nextCourseSlug ? (
+                lessonProgress.completed ? (
+                  <Link href={`/courses/${nextCourseSlug}`}>
+                    <Button>شروع دوره بعد: {nextCourseTitle ?? nextCourseSlug}</Button>
+                  </Link>
+                ) : (
+                  <Button disabled title="ابتدا آخرین درس این دوره را کامل کن">
+                    شروع دوره بعد
+                  </Button>
+                )
+              ) : (
+                <Link href={`/courses/${courseSlug}`}>
+                  <Button variant="outline">بازگشت به دوره</Button>
+                </Link>
+              )}
             </div>
           )}
         </div>

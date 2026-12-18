@@ -20,6 +20,13 @@ export function seedContent(db: Db) {
         language: course.language,
         level: course.level,
         published: course.published,
+        orderIndex: course.order,
+        lessonCount: course.lessonCount,
+        durationMinutes: course.durationMinutes,
+        runnerAvailability: course.runnerAvailability,
+        prerequisiteCourseSlugs: JSON.stringify(course.prerequisiteCourseSlugs),
+        nextCourseSlug: course.nextCourseSlug ?? null,
+        finalProject: JSON.stringify(course.finalProject),
       })
       .onConflictDoUpdate({
         target: schema.courses.slug,
@@ -29,6 +36,13 @@ export function seedContent(db: Db) {
           language: course.language,
           level: course.level,
           published: course.published,
+          orderIndex: course.order,
+          lessonCount: course.lessonCount,
+          durationMinutes: course.durationMinutes,
+          runnerAvailability: course.runnerAvailability,
+          prerequisiteCourseSlugs: JSON.stringify(course.prerequisiteCourseSlugs),
+          nextCourseSlug: course.nextCourseSlug ?? null,
+          finalProject: JSON.stringify(course.finalProject),
         },
       })
       .run();
@@ -50,6 +64,14 @@ export function seedContent(db: Db) {
           codeExample: JSON.stringify(lesson.codeExample),
           keyPoints: JSON.stringify(lesson.keyPoints),
           exercise: JSON.stringify(exercisesOf(lesson)),
+          whyItMatters: lesson.whyItMatters,
+          prerequisites: lesson.prerequisites,
+          secondCodeExample: JSON.stringify(lesson.secondCodeExample),
+          mistakes: JSON.stringify(lesson.mistakes),
+          nextLessonHint: lesson.nextLessonHint,
+          stuckHints: JSON.stringify(lesson.stuckHints),
+          relatedLessonSlug: lesson.relatedLessonSlug,
+          relatedCourseSlug: lesson.relatedCourseSlug ?? null,
         })
         .onConflictDoUpdate({
           target: [schema.lessons.courseId, schema.lessons.slug],
@@ -61,6 +83,14 @@ export function seedContent(db: Db) {
             codeExample: JSON.stringify(lesson.codeExample),
             keyPoints: JSON.stringify(lesson.keyPoints),
             exercise: JSON.stringify(exercisesOf(lesson)),
+            whyItMatters: lesson.whyItMatters,
+            prerequisites: lesson.prerequisites,
+            secondCodeExample: JSON.stringify(lesson.secondCodeExample),
+            mistakes: JSON.stringify(lesson.mistakes),
+            nextLessonHint: lesson.nextLessonHint,
+            stuckHints: JSON.stringify(lesson.stuckHints),
+            relatedLessonSlug: lesson.relatedLessonSlug,
+            relatedCourseSlug: lesson.relatedCourseSlug ?? null,
           },
         })
         .run();
@@ -88,6 +118,10 @@ export function seedContent(db: Db) {
         level: exercise.level,
         starterCode: exercise.starterCode,
         expectedHint: exercise.expectedHint,
+        steps: JSON.stringify(exercise.steps),
+        hint: exercise.hint ?? null,
+        difficulty: exercise.difficulty,
+        runnerAvailable: exercise.runnerAvailable,
       })
       .onConflictDoUpdate({
         target: schema.exercises.slug,
@@ -100,6 +134,10 @@ export function seedContent(db: Db) {
           level: exercise.level,
           starterCode: exercise.starterCode,
           expectedHint: exercise.expectedHint,
+          steps: JSON.stringify(exercise.steps),
+          hint: exercise.hint ?? null,
+          difficulty: exercise.difficulty,
+          runnerAvailable: exercise.runnerAvailable,
         },
       })
       .run();

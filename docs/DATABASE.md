@@ -25,10 +25,11 @@ src/server/repositories/types.ts   ← قرارداد داده (UserRepository, 
 `users`, `user_roles`, `courses`, `lessons`, `exercises`, `enrollments`,
 `lesson_progress`, `submissions`, `quiz_attempts`, `audit_logs`
 
-- اسکیمای زنده (SQLite): `src/db/schema.ts` — مهاجرت SQL در `drizzle/`
-  (با `npx drizzle-kit generate` تولید می‌شود؛ در `src/db/client.ts`
-  هنگام اولین دسترسی اجرا می‌گردد).
-- اسکیمای تولید (MySQL): `prisma/schema.prisma` (۱۰ مدل کامل با FK/ایندکس/unique).
+- اسکیمای زنده (SQLite): `src/db/schema.ts` — migrationهای SQL در `drizzle/`
+  (از جمله `0001_learning_content_metadata.sql`) هنگام اولین دسترسی اجرا می‌شوند.
+- اسکیمای تولید (MySQL): `prisma/schema.prisma` با baseline و migration افزایشی
+  `learning_content_metadata` در `prisma/migrations/`؛ وضعیت اجرای آن در sandbox
+  به‌دلیل نیاز Prisma به engine و نبود MySQL قابل تأیید نیست.
 
 ## اصول
 
