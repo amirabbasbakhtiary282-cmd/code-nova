@@ -7,7 +7,6 @@ import {
   deleteNote,
   getNote,
   getProgress,
-  getCourseProgress,
   getEmptyProgress,
   isBookmarked,
   markExerciseComplete,
@@ -71,16 +70,20 @@ export function useCourseProgress(courseSlug: string, lessonSlugs: string[]) {
   const lessons = progress.lessons;
 
   return useMemo(() => {
-    const computed = getCourseProgress(courseSlug, lessonSlugs, userId);
     const completedSet = new Set(
       lessonSlugs.filter((slug) => {
         const key = `${courseSlug}:${slug}`;
         return lessons[key]?.completed;
       }),
     );
+    const totalLessons = lessonSlugs.length;
+    const completedLessons = completedSet.size;
 
     return {
-      ...computed,
+      courseSlug,
+      completedLessons,
+      totalLessons,
+      percent: totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100),
       completedSet,
       markComplete: (lessonSlug: string) => completeLesson(courseSlug, lessonSlug, userId),
     };

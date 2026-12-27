@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Header } from "@/components/layout/header";
 import { LessonViewClient } from "@/components/learning/lesson-view-client";
 import { courses } from "@/content/courses/courses";
 import { getLessonsForCourse } from "@/content/courses";
@@ -47,9 +46,7 @@ export default async function LessonPage({ params }: LessonPageProps) {
   const quizQuestions = getPublicQuiz("lesson", courseSlug, lessonSlug);
 
   return (
-    <>
-      <Header />
-      <LessonViewClient
+    <LessonViewClient
         courseSlug={courseSlug}
         courseTitle={course?.title ?? courseSlug}
         lesson={lesson}
@@ -61,7 +58,6 @@ export default async function LessonPage({ params }: LessonPageProps) {
         relatedLesson={relatedLesson}
         relatedCourseSlug={relatedCourseSlug}
         quizQuestions={quizQuestions ?? []}
-      />
-    </>
+    />
   );
 }

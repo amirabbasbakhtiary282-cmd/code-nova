@@ -116,7 +116,7 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
   }
 
   return (
-    <Card className="mt-8 border-primary/25 bg-surface/75">
+    <Card className="mt-8 border-primary/25">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           <ClipboardList className="h-4 w-4 text-primary" aria-hidden />
@@ -144,7 +144,7 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
                 <fieldset
                   key={question.id}
                   aria-labelledby={`quiz-prompt-${question.id}`}
-                  className="rounded-lg border border-white/10 bg-surface-elevated/60 p-4"
+                  className="rounded-lg border border-border bg-surface-elevated/45 p-4"
                 >
                   <legend className="sr-only">سؤال {index + 1}</legend>
                   <p id={`quiz-prompt-${question.id}`} className="text-sm font-semibold text-foreground">

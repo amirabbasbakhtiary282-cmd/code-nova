@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Header } from "@/components/layout/header";
+import { PageIntro } from "@/components/layout/page-intro";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { courses } from "@/content/courses/courses";
 import { exerciseHrefFor, lessonExercises } from "@/content/courses";
@@ -16,40 +15,29 @@ const levelLabels: Record<"beginner" | "intermediate" | "advanced", string> = {
   advanced: "پیشرفته",
 };
 
-function ExerciseCard({
-  title,
-  description,
-  level,
-  slug,
-  courseSlug,
-  lessonSlug,
-  runnerAvailable,
-}: {
-  title: string;
-  description: string;
-  level: "beginner" | "intermediate" | "advanced";
-  slug: string;
-  courseSlug: string;
-  lessonSlug: string;
-  runnerAvailable: boolean;
-}) {
-  const { completed } = useExerciseProgress(slug);
-  const course = courses.find((item) => item.slug === courseSlug);
+function ExerciseCard({ exercise }: { exercise: (typeof lessonExercises)[number] }) {
+  const { completed } = useExerciseProgress(exercise.slug);
+  const course = courses.find((item) => item.slug === exercise.courseSlug);
 
   return (
-    <Card className="border-white/10 bg-surface/75 transition-all hover:-translate-y-1 hover:border-primary/50">
-      <div className="flex items-center justify-between gap-3">
-        <CardTitle>{title}</CardTitle>
-        <div className="flex items-center gap-2">
+    <Card className="flex h-full flex-col transition-colors hover:border-primary/40">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-primary">{course?.title ?? exercise.courseSlug}</p>
+          <CardTitle>{exercise.title}</CardTitle>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant={completed ? "success" : "warning"}>{completed ? "حل شده" : "حل نشده"}</Badge>
-          <Badge variant={level === "beginner" ? "info" : "neutral"}>{levelLabels[level]}</Badge>
+          <Badge variant={exercise.level === "beginner" ? "info" : "neutral"}>{levelLabels[exercise.level]}</Badge>
         </div>
       </div>
-      <CardBody className="mt-2">{description}</CardBody>
-      <p className="mt-2 text-xs text-muted-foreground">دوره: {course?.title ?? courseSlug}</p>
-      <Link href={exerciseHrefFor({ runnerAvailable, slug, courseSlug, lessonSlug })} className="mt-3 inline-block text-sm text-primary">
-        {runnerAvailable ? "حل در آزمایشگاه مرورگر ←" : "مشاهده کد و راهنمای تمرین ←"}
-      </Link>
+      <CardBody className="mt-3 flex-1">{exercise.description}</CardBody>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <span className="text-xs text-muted-foreground">{exercise.runnerAvailable ? "اجرای مرورگر" : "مطالعه و راهنما"}</span>
+        <ButtonLink href={exerciseHrefFor(exercise)} size="sm" variant="outline">
+          {exercise.runnerAvailable ? "حل در آزمایشگاه مرورگر ←" : "مشاهده کد و راهنمای تمرین ←"}
+        </ButtonLink>
+      </div>
     </Card>
   );
 }
@@ -61,7 +49,6 @@ export default function ExercisesPage() {
   const [query, setQuery] = useState("");
   const progress = useUserProgress();
 
-  // Course chips are derived from content, not hardcoded.
   const coursesWithExercises = useMemo(
     () => courses.filter((course) => lessonExercises.some((exercise) => exercise.courseSlug === course.slug)),
     [],
@@ -79,74 +66,69 @@ export default function ExercisesPage() {
     });
   }, [courseFilter, statusFilter, difficultyFilter, query, progress.exercises]);
 
-  const chip = (active: boolean) =>
-    `inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 transition-colors ${
-      active ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
-    }`;
-
   return (
-    <>
-      <Header />
-      <motion.main initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-6xl px-4 py-16">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-bold">تمرین‌ها</h1>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <button type="button" aria-pressed={courseFilter === "all"} onClick={() => setCourseFilter("all")} className={chip(courseFilter === "all")}>
-              همه دوره‌ها
-            </button>
-            {coursesWithExercises.map((course) => (
-              <button key={course.slug} type="button" aria-pressed={courseFilter === course.slug} onClick={() => setCourseFilter(course.slug)} className={chip(courseFilter === course.slug)}>
-                {course.title}
-              </button>
-            ))}
+    <main className="page-container">
+      <PageIntro
+        eyebrow="یادگیری عملی"
+        title="تمرین‌ها"
+        description="تمرین‌های کوچک و چالش‌های ترکیبی را حل کن؛ نتیجه و پیشرفت تو ثبت می‌شود."
+        actions={<Badge variant="primary">{filtered.length} تمرین</Badge>}
+      />
+
+      <section className="surface-card mb-6 space-y-5 p-4 sm:p-5" aria-label="فیلتر تمرین‌ها">
+        <div>
+          <label htmlFor="exercise-search" className="mb-2 block text-sm font-semibold text-foreground">جست‌وجو در تمرین‌ها</label>
+          <input
+            id="exercise-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="جستجو در عنوان و توضیح تمرین‌ها…"
+            aria-label="جستجو در تمرین‌ها"
+            className="field"
+          />
+        </div>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div>
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">دوره</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-pressed={courseFilter === "all"} onClick={() => setCourseFilter("all")} className="chip">همه دوره‌ها</button>
+              {coursesWithExercises.map((course) => (
+                <button key={course.slug} type="button" aria-pressed={courseFilter === course.slug} onClick={() => setCourseFilter(course.slug)} className="chip">{course.title}</button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">وضعیت</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className="chip">همه</button>
+                <button type="button" aria-pressed={statusFilter === "solved"} onClick={() => setStatusFilter("solved")} className="chip">حل‌شده</button>
+                <button type="button" aria-pressed={statusFilter === "unsolved"} onClick={() => setStatusFilter("unsolved")} className="chip">حل‌نشده</button>
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">سطح چالش</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={difficultyFilter === "all"} onClick={() => setDifficultyFilter("all")} className="chip">همه</button>
+                <button type="button" aria-pressed={difficultyFilter === "easy"} onClick={() => setDifficultyFilter("easy")} className="chip">ساده</button>
+                <button type="button" aria-pressed={difficultyFilter === "challenge"} onClick={() => setDifficultyFilter("challenge")} className="chip">چالش</button>
+              </div>
+            </div>
           </div>
         </div>
+      </section>
 
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="جستجو در عنوان و توضیح تمرین‌ها…"
-          aria-label="جستجو در تمرین‌ها"
-          className="mb-4 w-full rounded-lg border border-white/10 bg-surface px-4 py-2 text-sm outline-none focus:border-primary/50"
-        />
-
-        <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex gap-2">
-            <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className={chip(statusFilter === "all")}>همه</button>
-            <button type="button" aria-pressed={statusFilter === "solved"} onClick={() => setStatusFilter("solved")} className={chip(statusFilter === "solved")}>حل‌شده</button>
-            <button type="button" aria-pressed={statusFilter === "unsolved"} onClick={() => setStatusFilter("unsolved")} className={chip(statusFilter === "unsolved")}>حل‌نشده</button>
-          </div>
-          <span className="text-muted-foreground">|</span>
-          <div className="flex gap-2">
-            <button type="button" aria-pressed={difficultyFilter === "all"} onClick={() => setDifficultyFilter("all")} className={chip(difficultyFilter === "all")}>همه‌ی سطح‌ها</button>
-            <button type="button" aria-pressed={difficultyFilter === "easy"} onClick={() => setDifficultyFilter("easy")} className={chip(difficultyFilter === "easy")}>تمرین ساده</button>
-            <button type="button" aria-pressed={difficultyFilter === "challenge"} onClick={() => setDifficultyFilter("challenge")} className={chip(difficultyFilter === "challenge")}>چالش ترکیبی</button>
-          </div>
-          <span className="text-muted-foreground">{filtered.length} تمرین</span>
+      {filtered.length === 0 ? (
+        <div className="surface-card p-8 text-center sm:p-12">
+          <h2 className="text-lg font-bold text-foreground">تمرینی با این فیلترها پیدا نشد</h2>
+          <p className="mt-2 text-sm text-muted-foreground">فیلترها را تغییر بده یا عبارت دیگری را جست‌وجو کن.</p>
         </div>
-
-        {filtered.length === 0 ? (
-          <p className="rounded-xl border border-white/10 bg-surface/70 p-6 text-center text-sm text-muted-foreground">
-            تمرینی با این فیلترها پیدا نشد.
-          </p>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {filtered.map((exercise) => (
-              <ExerciseCard
-                key={exercise.id}
-                title={exercise.title}
-                description={exercise.description}
-                level={exercise.level}
-                slug={exercise.slug}
-                courseSlug={exercise.courseSlug}
-                lessonSlug={exercise.lessonSlug}
-                runnerAvailable={exercise.runnerAvailable}
-              />
-            ))}
-          </div>
-        )}
-      </motion.main>
-    </>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filtered.map((exercise) => <ExerciseCard key={exercise.id} exercise={exercise} />)}
+        </div>
+      )}
+    </main>
   );
 }

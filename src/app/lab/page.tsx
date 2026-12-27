@@ -1,11 +1,9 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { Header } from "@/components/layout/header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -241,8 +239,8 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
   } as const;
 
   const editorBlock = (label: string, language: "html" | "css" | "javascript", value: string, onChange: (v: string) => void, tall: boolean) => (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-surface">
-      <div className="flex items-center justify-between border-b border-white/10 bg-surface-elevated px-3 py-2 text-sm font-bold">
+    <div className="code-panel min-w-0">
+      <div className="code-panel__header">
         <span dir="ltr">{label}</span>
       </div>
       <div className={tall ? "h-[300px] lg:h-[520px]" : "h-[300px] lg:h-[252px]"} dir="ltr">
@@ -272,16 +270,16 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
 
         {/* Preview + console — 40% on desktop */}
         <section className="space-y-4 lg:col-span-2">
-          <div className="overflow-hidden rounded-xl border border-white/10 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" dir="ltr">
+          <div className="preview-panel min-w-0">
+            <div className="preview-panel__header" dir="ltr">
               <span>Preview</span>
               <Button size="sm" variant="outline" onClick={runNow}>اجرا</Button>
             </div>
             <iframe ref={iframeRef} key={iframeKey} title="preview" className="h-[300px] w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-white/10 bg-surface">
-            <div className="flex items-center justify-between border-b border-white/10 bg-surface-elevated px-3 py-2 text-sm font-bold">
+          <div className="surface-card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-3 py-2 text-sm font-bold">
               <span>خطاهای Runtime</span>
               <Button size="sm" variant="ghost" onClick={() => setRuntimeErrors([])} aria-label="پاک کردن خطاها">پاک کردن</Button>
             </div>
@@ -290,8 +288,8 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950">
-            <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-sm font-bold text-slate-200">
+          <div className="code-panel min-w-0">
+            <div className="code-panel__header">
               <span dir="ltr">Console</span>
               <Button size="sm" variant="ghost" onClick={() => setConsoleLogs([])} aria-label="پاک کردن کنسول">پاک کردن</Button>
             </div>
@@ -357,10 +355,12 @@ function LabContent() {
 
   return (
     <>
-      <Header />
-      <motion.main initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-7xl px-4 py-10">
-        <h1 className="text-2xl font-bold">آزمایشگاه کد</h1>
-        <p className="mt-1 text-sm text-muted-foreground">محیط تمرین HTML/CSS/JavaScript با پیش‌نمایش زنده و پنل خطا</p>
+      <main className="page-container page-container--lab">
+        <header className="page-intro">
+          <p className="eyebrow">فضای تمرین</p>
+          <h1 className="page-title">آزمایشگاه کد</h1>
+          <p className="page-description">محیط تمرین HTML/CSS/JavaScript با پیش‌نمایش زنده، کنسول و پنل خطا</p>
+        </header>
 
         <Alert variant="warning" className="mt-4">
           این محیط برای یادگیری است؛ کد نامطمئن اجرا نکنید. بررسی تمرین‌ها ساده و قابل‌دور زدن است و sandbox فعلی امنیت کامل نمی‌دهد.
@@ -379,7 +379,7 @@ function LabContent() {
         ) : null}
 
         {foundExercise ? (
-          <div className="mt-4 rounded-xl border border-white/10 bg-surface/70 p-4">
+          <div className="mt-4 surface-card p-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="info">تمرین فعال</Badge>
               <Badge variant="neutral">{foundExercise.language.toUpperCase()}</Badge>
@@ -399,7 +399,7 @@ function LabContent() {
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value as "vs-dark" | "light")}
-              className="rounded-lg border border-white/10 bg-surface px-3 py-2 text-xs"
+              className="field min-h-11 w-auto px-3 py-2 text-xs"
               aria-label="تم ادیتور"
             >
               <option value="vs-dark">vs-dark</option>
@@ -435,7 +435,7 @@ function LabContent() {
             }
           />
         ) : null}
-      </motion.main>
+      </main>
     </>
   );
 }
