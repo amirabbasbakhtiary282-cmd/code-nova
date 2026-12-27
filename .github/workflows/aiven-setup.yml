@@ -1,0 +1,102 @@
+name: Aiven PostgreSQL setup (manual)
+
+# Manual setup of the EXISTING Aiven PostgreSQL service (Free plan, Amsterdam).
+#
+#   npm ci → db:migrate → db:seed → db:status
+#
+# This is the only workflow that touches a real database, so it runs ONLY from
+# the Actions tab ("Run workflow"). There is no push / pull_request / schedule
+# trigger on purpose. It never creates a database, never upgrades the plan and
+# never modifies schema files or course content — it applies the committed
+# migrations in drizzle-pg/ and upserts the committed content from src/content.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   DATABASE_URL  the Aiven Service URI, without any sslmode=… parameter
+#   DB_SSL_CA     the full text of the Aiven ca.pem
+# Secrets are injected as environment variables and are masked by Actions; no
+# step echoes them and `set -x` is never used.
+
+on:
+  workflow_dispatch:
+
+# Two concurrent runs would fight over the same Aiven database and its small
+# connection budget, so allow exactly one at a time and never cancel a run
+# halfway through a migration.
+concurrency:
+  group: aiven-setup
+  cancel-in-progress: false
+
+# Least privilege: this job only reads the repository, it needs no token scope
+# to talk to Aiven (that goes through the secrets).
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: Migrate · Seed · Status (Aiven)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # --- credentials (from repository secrets only) ---
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DB_SSL_CA: ${{ secrets.DB_SSL_CA }}
+      # --- non-secret connection policy ---
+      DB_DRIVER: postgres
+      DB_SSL: "true"
+      DB_SSL_REJECT_UNAUTHORIZED: "true"
+      DB_POOL_MAX: "5"
+      DB_AUTO_MIGRATE: "false"
+      DB_AUTO_SEED: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Same major as the regular CI workflow (ci.yml).
+          node-version: 22
+          cache: npm
+
+      # Fail fast with a readable message instead of a confusing driver error.
+      # Only "is it set?" is printed — never the value.
+      - name: Verify required secrets are configured
+        run: |
+          missing=0
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "::error title=Missing secret::Repository secret DATABASE_URL is not set (Settings → Secrets and variables → Actions)."
+            missing=1
+          fi
+          if [ -z "${DB_SSL_CA}" ]; then
+            echo "::error title=Missing secret::Repository secret DB_SSL_CA is not set (paste the full Aiven ca.pem)."
+            missing=1
+          fi
+          if [ "${missing}" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Required secrets are present."
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Each step below stops the job on failure (default shell behaviour:
+      # `bash -e {0}`), so a failed migrate never lets seed run.
+      - name: Apply migrations (drizzle-pg/)
+        run: npm run db:migrate
+
+      - name: Seed content (idempotent upsert)
+        run: npm run db:seed
+
+      - name: Verify database status (read-only)
+        run: npm run db:status
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Aiven PostgreSQL setup finished"
+            echo ""
+            echo "- migrations applied from \`drizzle-pg/\`"
+            echo "- content upserted from \`src/content\` (idempotent)"
+            echo "- \`db:status\` reported the database as reachable and migrated"
+          } >> "$GITHUB_STEP_SUMMARY"
