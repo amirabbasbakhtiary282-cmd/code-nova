@@ -128,3 +128,83 @@ export interface Lesson {
   relatedLessonSlug: string;
   relatedCourseSlug?: string;
 }
+
+// ---------- Learning engine (Phase 3): quizzes, notes, bookmarks, XP ----------
+
+export type QuizQuestionType = "single" | "multiple";
+export type QuizType = "lesson" | "course";
+
+/** Full question shape — server-side only. Never ship `correctOptionIds` to the client. */
+export interface QuizQuestion {
+  id: string;
+  type: QuizQuestionType;
+  /** Persian topic label used for weak-point breakdown, e.g. «سلکتورها». */
+  topic: string;
+  prompt: string;
+  options: Array<{ id: string; text: string }>;
+  correctOptionIds: string[];
+  explanation: string;
+  points: number;
+}
+
+/** Answer-free question shape safe to send to the browser. */
+export interface PublicQuizQuestion {
+  id: string;
+  type: QuizQuestionType;
+  topic: string;
+  prompt: string;
+  options: Array<{ id: string; text: string }>;
+  points: number;
+}
+
+export interface QuizAnswerResult {
+  questionId: string;
+  topic: string;
+  selectedOptionIds: string[];
+  correct: boolean;
+  pointsAwarded: number;
+  points: number;
+  correctOptionIds: string[];
+  explanation: string;
+}
+
+export interface QuizGradingResult {
+  score: number;
+  total: number;
+  percent: number;
+  passed: boolean;
+  answers: QuizAnswerResult[];
+  /** Topics in which at least one question was answered wrong. */
+  weakTopics: string[];
+}
+
+/** Attempt as stored / returned to authorized clients. */
+export interface QuizAttemptRecord {
+  id: number | string;
+  quizType: QuizType;
+  courseSlug: string;
+  lessonSlug?: string;
+  score: number;
+  total: number;
+  percent: number;
+  passed: boolean;
+  createdAt: string;
+  answers: QuizAnswerResult[];
+}
+
+export type LessonProgressStatus = "in_progress" | "completed";
+export type BookmarkKind = "bookmark" | "favorite";
+
+export interface LessonNoteRecord {
+  courseSlug: string;
+  lessonSlug: string;
+  body: string;
+  updatedAt: string;
+}
+
+export interface LessonBookmarkRecord {
+  courseSlug: string;
+  lessonSlug: string;
+  kind: BookmarkKind;
+  createdAt: string;
+}

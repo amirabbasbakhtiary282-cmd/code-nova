@@ -7,6 +7,17 @@ import type { NextAuthConfig } from "next-auth";
  * in src/auth.ts.
  */
 export const authConfig = {
+  // The app is designed to run behind a preview/reverse proxy whose public
+  // host varies (see forwarded-header handling below), so the standard
+  // localhost-only host validation must be relaxed. Session cookies remain
+  // HMAC-signed with AUTH_SECRET and credentials are bcrypt-hashed.
+  trustHost: true,
+  // Cookie scheme must be identical in the edge proxy and the Node runtime,
+  // so it is derived from AUTH_URL once — never from NODE_ENV or per-request
+  // headers. Serve the app over HTTPS in production (set AUTH_URL to the
+  // public https origin) to get __Secure cookies there, and plain HTTP for
+  // local development with working sessions.
+  useSecureCookies: (process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "").startsWith("https://"),
   pages: {
     signIn: "/login",
   },

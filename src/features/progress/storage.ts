@@ -1,4 +1,12 @@
-import type { CourseProgress, LessonProgress, UserProgress } from "@/features/progress/types";
+import type {
+  CourseProgress,
+  LessonProgress,
+  StoredLessonBookmark,
+  StoredLessonNote,
+  StoredQuizAttempt,
+  UserProgress,
+} from "@/features/progress/types";
+import type { BookmarkKind } from "@/types";
 
 /**
  * The original key remains the anonymous/guest store so existing browser
@@ -63,14 +71,103 @@ function sanitizeProgress(raw: unknown): UserProgress {
     ? obj.learningDays.filter((item): item is string => typeof item === "string")
     : [];
 
+  const quizAttempts = sanitizeQuizAttempts(obj.quizAttempts);
+  const notes = sanitizeNotes(obj.notes);
+  const bookmarks = sanitizeBookmarks(obj.bookmarks);
+
   const updatedAt = typeof obj.updatedAt === "string" ? obj.updatedAt : undefined;
 
   return {
     lessons,
     exercises,
     learningDays,
+    ...(quizAttempts ? { quizAttempts } : {}),
+    ...(notes ? { notes } : {}),
+    ...(bookmarks ? { bookmarks } : {}),
     updatedAt,
   };
+}
+
+const MAX_LOCAL_ATTEMPTS = 500;
+const MAX_LOCAL_NOTES = 200;
+const MAX_LOCAL_BOOKMARKS = 300;
+const MAX_NOTE_BODY = 5000;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function sanitizeQuizAttempts(raw: unknown): StoredQuizAttempt[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const attempts: StoredQuizAttempt[] = [];
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const quizType = entry.quizType === "course" ? "course" : entry.quizType === "lesson" ? "lesson" : null;
+    const courseSlug = typeof entry.courseSlug === "string" ? entry.courseSlug : "";
+    if (!quizType || !courseSlug) continue;
+    const lessonSlug = typeof entry.lessonSlug === "string" && entry.lessonSlug ? entry.lessonSlug : undefined;
+    const createdAt = typeof entry.createdAt === "string" ? entry.createdAt : "";
+    if (!createdAt) continue;
+    const score = Number(entry.score);
+    const total = Number(entry.total);
+    const percent = Number(entry.percent);
+    if (!Number.isFinite(score) || !Number.isFinite(total) || total <= 0) continue;
+    const answers = Array.isArray(entry.answers) ? (entry.answers as StoredQuizAttempt["answers"]) : [];
+    const clientKey = typeof entry.clientKey === "string" && entry.clientKey ? entry.clientKey : undefined;
+    attempts.push({
+      ...(clientKey ? { clientKey } : {}),
+      quizType,
+      courseSlug,
+      ...(lessonSlug ? { lessonSlug } : {}),
+      score: Math.max(0, Math.trunc(score)),
+      total: Math.max(1, Math.trunc(total)),
+      percent: Number.isFinite(percent) ? Math.round(percent) : Math.round((score / total) * 100),
+      passed: entry.passed === true,
+      answers,
+      createdAt,
+    });
+    if (attempts.length >= MAX_LOCAL_ATTEMPTS) break;
+  }
+  return attempts;
+}
+
+function sanitizeNotes(raw: unknown): StoredLessonNote[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const notes = new Map<string, StoredLessonNote>();
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const courseSlug = typeof entry.courseSlug === "string" ? entry.courseSlug : "";
+    const lessonSlug = typeof entry.lessonSlug === "string" ? entry.lessonSlug : "";
+    const body = typeof entry.body === "string" ? entry.body : "";
+    const updatedAt = typeof entry.updatedAt === "string" ? entry.updatedAt : "";
+    if (!courseSlug || !lessonSlug || !body.trim() || !updatedAt) continue;
+    const key = `${courseSlug}:${lessonSlug}`;
+    const existing = notes.get(key);
+    if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) continue;
+    notes.set(key, { courseSlug, lessonSlug, body: body.slice(0, 5000), updatedAt });
+    if (notes.size >= MAX_LOCAL_NOTES) break;
+  }
+  return Array.from(notes.values());
+}
+
+function sanitizeBookmarks(raw: unknown): StoredLessonBookmark[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const bookmarks: StoredLessonBookmark[] = [];
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const courseSlug = typeof entry.courseSlug === "string" ? entry.courseSlug : "";
+    const lessonSlug = typeof entry.lessonSlug === "string" ? entry.lessonSlug : "";
+    if (!courseSlug || !lessonSlug) continue;
+    const kind: BookmarkKind = entry.kind === "favorite" ? "favorite" : "bookmark";
+    const createdAt = typeof entry.createdAt === "string" ? entry.createdAt : new Date().toISOString();
+    const key = `${courseSlug}:${lessonSlug}:${kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    bookmarks.push({ courseSlug, lessonSlug, kind, createdAt });
+    if (bookmarks.length >= MAX_LOCAL_BOOKMARKS) break;
+  }
+  return bookmarks;
 }
 
 /**
@@ -192,13 +289,137 @@ export function markLessonComplete(courseSlug: string, lessonSlug: string, userI
     ...current,
     lessons: {
       ...current.lessons,
-      [key]: { courseSlug, lessonSlug, completed: true, completedAt },
+      [key]: { courseSlug, lessonSlug, completed: true, status: "completed", completedAt, updatedAt: now },
     },
     learningDays: safeDays.includes(day) ? safeDays : [...safeDays, day],
     updatedAt: now,
   };
 
   saveProgress(next, userId);
+}
+
+export function markLessonStarted(courseSlug: string, lessonSlug: string, userId?: string | null) {
+  const current = getProgress(userId);
+  const key = `${courseSlug}:${lessonSlug}`;
+  const existing = current.lessons[key];
+  if (existing?.completed) return; // never downgrade
+
+  const now = new Date().toISOString();
+  const next: UserProgress = {
+    ...current,
+    lessons: {
+      ...current.lessons,
+      [key]: { courseSlug, lessonSlug, completed: false, status: "in_progress", updatedAt: now },
+    },
+    updatedAt: now,
+  };
+
+  saveProgress(next, userId);
+}
+
+export function recordQuizAttempt(attempt: StoredQuizAttempt, userId?: string | null) {
+  const current = getProgress(userId);
+  const existing = current.quizAttempts ?? [];
+  // Idempotency: attempts carry a clientKey; re-recording the same key is a no-op.
+  if (attempt.clientKey && existing.some((item) => item.clientKey === attempt.clientKey)) {
+    return false;
+  }
+
+  const day = localDayISO();
+  const safeDays = Array.isArray(current.learningDays) ? current.learningDays : [];
+  const next: UserProgress = {
+    ...current,
+    quizAttempts: [...existing, attempt].slice(-MAX_LOCAL_ATTEMPTS),
+    learningDays: safeDays.includes(day) ? safeDays : [...safeDays, day],
+    updatedAt: attempt.createdAt,
+  };
+
+  saveProgress(next, userId);
+  return true;
+}
+
+export function getQuizAttempts(userId?: string | null): StoredQuizAttempt[] {
+  return getProgress(userId).quizAttempts ?? [];
+}
+
+export function saveNote(courseSlug: string, lessonSlug: string, body: string, userId?: string | null): StoredLessonNote | null {
+  const trimmed = body.trim().slice(0, MAX_NOTE_BODY);
+  if (!trimmed) return null;
+
+  const current = getProgress(userId);
+  const notes = current.notes ?? [];
+  const key = `${courseSlug}:${lessonSlug}`;
+  const now = new Date().toISOString();
+  // Last-writer-wins against any mirror we may have from the server.
+  const next: StoredLessonNote = { courseSlug, lessonSlug, body: trimmed, updatedAt: now };
+  const updated = [...notes.filter((note) => `${note.courseSlug}:${note.lessonSlug}` !== key), next];
+
+  const day = localDayISO();
+  const safeDays = Array.isArray(current.learningDays) ? current.learningDays : [];
+  saveProgress(
+    {
+      ...current,
+      notes: updated.slice(-MAX_LOCAL_NOTES),
+      learningDays: safeDays.includes(day) ? safeDays : [...safeDays, day],
+      updatedAt: now,
+    },
+    userId,
+  );
+  return next;
+}
+
+export function deleteNote(courseSlug: string, lessonSlug: string, userId?: string | null) {
+  const current = getProgress(userId);
+  const notes = current.notes ?? [];
+  const key = `${courseSlug}:${lessonSlug}`;
+  saveProgress(
+    {
+      ...current,
+      notes: notes.filter((note) => `${note.courseSlug}:${note.lessonSlug}` !== key),
+      updatedAt: new Date().toISOString(),
+    },
+    userId,
+  );
+}
+
+export function getNote(courseSlug: string, lessonSlug: string, userId?: string | null): StoredLessonNote | null {
+  const key = `${courseSlug}:${lessonSlug}`;
+  return (getProgress(userId).notes ?? []).find((note) => `${note.courseSlug}:${note.lessonSlug}` === key) ?? null;
+}
+
+export function toggleBookmark(courseSlug: string, lessonSlug: string, kind: BookmarkKind = "bookmark", userId?: string | null): { active: boolean } {
+  const current = getProgress(userId);
+  const bookmarks = current.bookmarks ?? [];
+  const key = `${courseSlug}:${lessonSlug}:${kind}`;
+  const existing = bookmarks.find((item) => `${item.courseSlug}:${item.lessonSlug}:${item.kind}` === key);
+
+  if (existing) {
+    saveProgress(
+      {
+        ...current,
+        bookmarks: bookmarks.filter((item) => `${item.courseSlug}:${item.lessonSlug}:${item.kind}` !== key),
+        updatedAt: new Date().toISOString(),
+      },
+      userId,
+    );
+    return { active: false };
+  }
+
+  const next: StoredLessonBookmark = { courseSlug, lessonSlug, kind, createdAt: new Date().toISOString() };
+  saveProgress(
+    {
+      ...current,
+      bookmarks: [...bookmarks, next].slice(-MAX_LOCAL_BOOKMARKS),
+      updatedAt: next.createdAt,
+    },
+    userId,
+  );
+  return { active: true };
+}
+
+export function isBookmarked(courseSlug: string, lessonSlug: string, kind: BookmarkKind = "bookmark", userId?: string | null): boolean {
+  const key = `${courseSlug}:${lessonSlug}:${kind}`;
+  return (getProgress(userId).bookmarks ?? []).some((item) => `${item.courseSlug}:${item.lessonSlug}:${item.kind}` === key);
 }
 
 export function markExerciseComplete(exerciseSlug: string, userId?: string | null) {
@@ -235,11 +456,17 @@ export function mergeProgress(remote: UserProgress, userId?: string | null): boo
     if (!item?.completed) continue;
     const existing = lessons[key];
     const completedAt = earliestTimestamp(existing?.completedAt, item.completedAt);
+    const updatedAt = [existing?.updatedAt, item.updatedAt, completedAt]
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .at(-1);
     lessons[key] = {
       ...existing,
       ...item,
       completed: true,
+      status: "completed",
       ...(completedAt ? { completedAt } : {}),
+      ...(updatedAt ? { updatedAt } : {}),
     };
   }
 
@@ -256,12 +483,66 @@ export function mergeProgress(remote: UserProgress, userId?: string | null): boo
     };
   }
 
+  // In-progress lessons: keep whichever side is newer; completed wins over in_progress.
+  for (const [key, item] of Object.entries(remote.lessons ?? {})) {
+    if (item?.completed) continue; // handled above
+    const existing = lessons[key];
+    const remoteUpdated = Date.parse(item?.updatedAt ?? "") || 0;
+    const localUpdated = Date.parse(existing?.updatedAt ?? "") || 0;
+    if (!existing || (!existing.completed && remoteUpdated >= localUpdated)) {
+      lessons[key] = {
+        ...existing,
+        ...item,
+        completed: existing?.completed === true,
+        status: existing?.completed ? "completed" : "in_progress",
+        ...(existing?.completedAt ? { completedAt: existing.completedAt } : {}),
+        updatedAt: item?.updatedAt ?? existing?.updatedAt,
+      };
+    }
+  }
+
   const learningDays = Array.from(new Set([...(local.learningDays ?? []), ...(remote.learningDays ?? [])])).sort();
+
+  // Quiz attempts — union by clientKey (fallback: full-key hash). Server side
+  // re-grades before storing, so imported scores are trustworthy.
+  const attempts = new Map<string, StoredQuizAttempt>();
+  const attemptKey = (item: StoredQuizAttempt) =>
+    item.clientKey ?? `${item.quizType}:${item.courseSlug}:${item.lessonSlug ?? ""}:${item.createdAt}:${item.score}/${item.total}`;
+  for (const attempt of local.quizAttempts ?? []) attempts.set(attemptKey(attempt), attempt);
+  for (const attempt of remote.quizAttempts ?? []) {
+    if (!attempt || typeof attempt.courseSlug !== "string") continue;
+    const key = attemptKey(attempt);
+    if (!attempts.has(key)) attempts.set(key, attempt);
+  }
+
+  // Notes — last-writer-wins by updatedAt.
+  const notes = new Map<string, StoredLessonNote>();
+  for (const note of local.notes ?? []) notes.set(`${note.courseSlug}:${note.lessonSlug}`, note);
+  for (const note of remote.notes ?? []) {
+    if (!note?.body?.trim()) continue;
+    const key = `${note.courseSlug}:${note.lessonSlug}`;
+    const existing = notes.get(key);
+    if (!existing || Date.parse(note.updatedAt) >= Date.parse(existing.updatedAt)) {
+      notes.set(key, note);
+    }
+  }
+
+  // Bookmarks — union.
+  const bookmarks = new Map<string, StoredLessonBookmark>();
+  for (const bookmark of local.bookmarks ?? []) bookmarks.set(`${bookmark.courseSlug}:${bookmark.lessonSlug}:${bookmark.kind}`, bookmark);
+  for (const bookmark of remote.bookmarks ?? []) {
+    if (!bookmark?.courseSlug || !bookmark?.lessonSlug) continue;
+    const key = `${bookmark.courseSlug}:${bookmark.lessonSlug}:${bookmark.kind}`;
+    if (!bookmarks.has(key)) bookmarks.set(key, bookmark);
+  }
 
   const next: UserProgress = {
     lessons,
     exercises,
     learningDays,
+    ...(attempts.size ? { quizAttempts: Array.from(attempts.values()).slice(-MAX_LOCAL_ATTEMPTS) } : {}),
+    ...(notes.size ? { notes: Array.from(notes.values()) } : {}),
+    ...(bookmarks.size ? { bookmarks: Array.from(bookmarks.values()) } : {}),
     updatedAt: new Date().toISOString(),
   };
 

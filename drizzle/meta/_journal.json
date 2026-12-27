@@ -15,6 +15,13 @@
       "when": 1794355200000,
       "tag": "0001_learning_content_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797630438169,
+      "tag": "0002_learning_engine",
+      "breakpoints": true
     }
   ]
 }

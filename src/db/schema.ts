@@ -3,7 +3,7 @@
 // logical models; both are accessed through the repository interfaces in
 // src/server/repositories/types.ts so UI code never depends on the driver.
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -129,7 +129,10 @@ export const lessonProgress = sqliteTable(
       .references(() => lessons.id, { onDelete: "cascade" }),
     courseSlug: text("course_slug").notNull(), // denormalized for stable, readable queries
     lessonSlug: text("lesson_slug").notNull(),
-    completedAt: integer("completed_at", { mode: "timestamp_ms" })
+    // Lifecycle: 'in_progress' (lesson opened, not finished) → 'completed'.
+    status: text("status").notNull().default("completed"), // 'in_progress' | 'completed'
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }), // NULL while in_progress
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
   },
@@ -163,16 +166,85 @@ export const quizAttempts = sqliteTable(
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    lessonId: integer("lesson_id")
-      .notNull()
-      .references(() => lessons.id, { onDelete: "cascade" }),
+    // Nullable: course-final quizzes have no single lesson. SetNull keeps
+    // attempt history readable if the lesson content is ever rebuilt.
+    lessonId: integer("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    courseSlug: text("course_slug").notNull().default(""),
+    lessonSlug: text("lesson_slug"),
+    quizType: text("quiz_type").notNull().default("lesson"), // 'lesson' | 'course'
     score: integer("score").notNull(),
     total: integer("total").notNull(),
+    // JSON: QuizAnswerResult[] snapshot (selected options, per-question correctness, explanations)
+    answers: text("answers").notNull().default("[]"),
+    // Idempotency key for guest→account snapshot merges (client-generated).
+    clientKey: text("client_key"),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
   },
-  (t) => [uniqueIndex("quiz_attempts_user_lesson_idx").on(t.userId, t.lessonId)],
+  (t) => [
+    uniqueIndex("quiz_attempts_client_key_idx").on(t.clientKey),
+    index("quiz_attempts_user_created_idx").on(t.userId, t.createdAt),
+    index("quiz_attempts_user_quiz_idx").on(t.userId, t.quizType, t.courseSlug, t.lessonSlug),
+  ],
+);
+
+// Append-only audit of every exercise check (pass or fail). `submissions`
+// stays the one-row-per-user-per-exercise "solved" projection; this table is
+// the full history the learner can review.
+export const submissionHistory = sqliteTable(
+  "submission_history",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    exerciseId: integer("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
+    exerciseSlug: text("exercise_slug").notNull(),
+    code: text("code").notNull().default(""),
+    status: text("status").notNull().default("saved"), // 'pass' | 'fail' | 'saved'
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("submission_history_user_exercise_idx").on(t.userId, t.exerciseSlug, t.createdAt)],
+);
+
+export const lessonNotes = sqliteTable(
+  "lesson_notes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseSlug: text("course_slug").notNull(),
+    lessonSlug: text("lesson_slug").notNull(),
+    body: text("body").notNull().default(""),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [uniqueIndex("lesson_notes_user_lesson_idx").on(t.userId, t.courseSlug, t.lessonSlug)],
+);
+
+export const lessonBookmarks = sqliteTable(
+  "lesson_bookmarks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseSlug: text("course_slug").notNull(),
+    lessonSlug: text("lesson_slug").notNull(),
+    kind: text("kind").notNull().default("bookmark"), // 'bookmark' | 'favorite'
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [uniqueIndex("lesson_bookmarks_user_lesson_kind_idx").on(t.userId, t.courseSlug, t.lessonSlug, t.kind)],
 );
 
 export const auditLogs = sqliteTable("audit_logs", {
@@ -191,4 +263,8 @@ export type LessonRow = typeof lessons.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
 export type LessonProgressRow = typeof lessonProgress.$inferSelect;
 export type SubmissionRow = typeof submissions.$inferSelect;
+export type QuizAttemptRow = typeof quizAttempts.$inferSelect;
+export type SubmissionHistoryRow = typeof submissionHistory.$inferSelect;
+export type LessonNoteRow = typeof lessonNotes.$inferSelect;
+export type LessonBookmarkRow = typeof lessonBookmarks.$inferSelect;
 export type AuditLogRow = typeof auditLogs.$inferSelect;

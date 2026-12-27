@@ -24,9 +24,9 @@ async function requestAuthConfig(request?: Request) {
   // protocol consistently for Auth.js API handlers and server actions, or the
   // secure session cookie issued at sign-in cannot be cleared at sign-out.
   const requestHeaders = request?.headers ?? (await headers());
-  const forwardedProto = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
   const publicOrigin = forwardedPublicOrigin(requestHeaders);
-  const useSecureCookies = process.env.NODE_ENV === "production" || forwardedProto === "https";
+  // Same rule as auth.config.ts (AUTH_URL scheme) — see the comment there.
+  const useSecureCookies = (process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "").startsWith("https://");
 
   return {
     ...authConfig,
