@@ -7,11 +7,12 @@
 //
 // better-sqlite3 is synchronous; methods keep the async contract so the
 // PostgreSQL implementation can be swapped in without touching callers.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { localDayISO } from "@/lib/dates";
 import { QUIZ_PASS_PERCENT } from "@/features/quiz/grading";
+import { normalizeRoles } from "@/server/authz/permissions";
 import type {
   BookmarkKind,
   LessonBookmarkRecord,
@@ -21,6 +22,8 @@ import type {
   QuizType,
 } from "@/types";
 import type {
+  AdminOverviewStats,
+  AdminRepository,
   AppRepositories,
   AuditRepository,
   MergedQuizAttemptDTO,
@@ -29,6 +32,7 @@ import type {
   ProgressRepository,
   ProgressSnapshotDTO,
   QuizRepository,
+  RoleRepository,
   SubmissionHistoryRecord,
   UserRecord,
   UserRepository,
@@ -662,6 +666,86 @@ const auditRepo: AuditRepository = {
   },
 };
 
+const rolesRepo: RoleRepository = {
+  async listRolesForUser(userId) {
+    // Same contract as the PostgreSQL driver: invalid ids have no roles.
+    if (!Number.isInteger(userId) || userId <= 0) return [];
+    const rows = getDb()
+      .select({ role: schema.userRoles.role })
+      .from(schema.userRoles)
+      .where(eq(schema.userRoles.userId, userId))
+      .all();
+    return normalizeRoles(rows.map((row) => row.role));
+  },
+};
+
+/** Drizzle `count()` is typed as number, but coerce defensively anyway. */
+function toCount(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+const adminRepo: AdminRepository = {
+  async getOverviewStats(): Promise<AdminOverviewStats> {
+    // better-sqlite3 is synchronous, so the counts run sequentially here —
+    // same values as the PostgreSQL driver, same contract.
+    const db = getDb();
+    const now = Date.now();
+    const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000);
+
+    const users = toCount(db.select({ value: count() }).from(schema.users).get()?.value);
+    const admins = toCount(db.select({ value: count() }).from(schema.userRoles).where(eq(schema.userRoles.role, "admin")).get()?.value);
+    const mentors = toCount(db.select({ value: count() }).from(schema.userRoles).where(eq(schema.userRoles.role, "mentor")).get()?.value);
+    const courses = toCount(db.select({ value: count() }).from(schema.courses).get()?.value);
+    const publishedCourses = toCount(db.select({ value: count() }).from(schema.courses).where(eq(schema.courses.published, true)).get()?.value);
+    const lessons = toCount(db.select({ value: count() }).from(schema.lessons).get()?.value);
+    const exercises = toCount(db.select({ value: count() }).from(schema.exercises).get()?.value);
+    const enrollments = toCount(db.select({ value: count() }).from(schema.enrollments).get()?.value);
+    const completedLessons = toCount(db.select({ value: count() }).from(schema.lessonProgress).where(eq(schema.lessonProgress.status, "completed")).get()?.value);
+    const inProgressLessons = toCount(db.select({ value: count() }).from(schema.lessonProgress).where(eq(schema.lessonProgress.status, "in_progress")).get()?.value);
+    const activeLearners = toCount(db.select({ value: countDistinct(schema.lessonProgress.userId) }).from(schema.lessonProgress).get()?.value);
+    const quizAttempts = toCount(db.select({ value: count() }).from(schema.quizAttempts).get()?.value);
+    const passedQuizAttempts = toCount(
+      db
+        .select({ value: count() })
+        .from(schema.quizAttempts)
+        .where(sql`${schema.quizAttempts.score} * 100 >= ${schema.quizAttempts.total} * ${QUIZ_PASS_PERCENT}`)
+        .get()?.value,
+    );
+    const submissions = toCount(db.select({ value: count() }).from(schema.submissions).get()?.value);
+    const submissionHistory = toCount(db.select({ value: count() }).from(schema.submissionHistory).get()?.value);
+    const notes = toCount(db.select({ value: count() }).from(schema.lessonNotes).get()?.value);
+    const bookmarks = toCount(db.select({ value: count() }).from(schema.lessonBookmarks).get()?.value);
+    const auditLogs = toCount(db.select({ value: count() }).from(schema.auditLogs).get()?.value);
+    const newUsers7d = toCount(db.select({ value: count() }).from(schema.users).where(gte(schema.users.createdAt, since7d)).get()?.value);
+    const newUsers30d = toCount(db.select({ value: count() }).from(schema.users).where(gte(schema.users.createdAt, since30d)).get()?.value);
+
+    return {
+      users,
+      admins,
+      mentors,
+      courses,
+      publishedCourses,
+      lessons,
+      exercises,
+      enrollments,
+      completedLessons,
+      inProgressLessons,
+      activeLearners,
+      quizAttempts,
+      passedQuizAttempts,
+      submissions,
+      submissionHistory,
+      notes,
+      bookmarks,
+      auditLogs,
+      newUsers7d,
+      newUsers30d,
+    };
+  },
+};
+
 export function createSqliteRepositories(): AppRepositories {
-  return { users: usersRepo, progress: progressRepo, quiz: quizRepo, personal: personalRepo, audit: auditRepo };
+  return { users: usersRepo, progress: progressRepo, quiz: quizRepo, personal: personalRepo, audit: auditRepo, roles: rolesRepo, admin: adminRepo };
 }

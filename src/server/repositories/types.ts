@@ -141,10 +141,62 @@ export interface AuditRepository {
   log(userId: number | null, action: string, meta?: Record<string, unknown>): Promise<void>;
 }
 
+/**
+ * Role lookups for authorization. Roles are read from the database on every
+ * admin request (never from the JWT or client input) so revocation is
+ * immediate. Returned roles are normalized (lowercase, deduped) by the
+ * implementation; the pure policy in src/server/authz/permissions.ts decides
+ * what they grant.
+ */
+export interface RoleRepository {
+  /** All roles for a user. Empty array for unknown users — never throws. */
+  listRolesForUser(userId: number): Promise<string[]>;
+}
+
+/**
+ * Aggregate, PII-free counts for the admin dashboard (phase 1). Every field
+ * is a real COUNT over the existing tables — no estimates, no fake data.
+ * Deliberately contains no emails, names, password hashes or per-user rows:
+ * the admin panel shows aggregates until a later phase adds justified,
+ * audited per-user views.
+ */
+export interface AdminOverviewStats {
+  users: number;
+  admins: number;
+  mentors: number;
+  courses: number;
+  publishedCourses: number;
+  lessons: number;
+  exercises: number;
+  enrollments: number;
+  completedLessons: number;
+  inProgressLessons: number;
+  /** Distinct users with any lesson progress. */
+  activeLearners: number;
+  quizAttempts: number;
+  /** Attempts at or above the server pass threshold (60%). */
+  passedQuizAttempts: number;
+  /** Solved exercises (one row per user per exercise). */
+  submissions: number;
+  submissionHistory: number;
+  notes: number;
+  bookmarks: number;
+  auditLogs: number;
+  newUsers7d: number;
+  newUsers30d: number;
+}
+
+export interface AdminRepository {
+  /** Real aggregate counts over the current database state. */
+  getOverviewStats(): Promise<AdminOverviewStats>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
   quiz: QuizRepository;
   personal: PersonalRepository;
   audit: AuditRepository;
+  roles: RoleRepository;
+  admin: AdminRepository;
 }

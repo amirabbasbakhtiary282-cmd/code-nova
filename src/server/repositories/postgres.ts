@@ -12,12 +12,13 @@
 //   * guest→account merges are idempotent and re-graded server-side,
 //   * notes are last-writer-wins by updatedAt,
 //   * every query is scoped by userId.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, gte, sql } from "drizzle-orm";
 import { getPgDb } from "@/db/pg";
 import type { AppPgDatabase } from "@/db/pg-types";
 import * as schema from "@/db/schema.pg";
 import { localDayISO } from "@/lib/dates";
 import { QUIZ_PASS_PERCENT } from "@/features/quiz/grading";
+import { normalizeRoles } from "@/server/authz/permissions";
 import type {
   BookmarkKind,
   LessonBookmarkRecord,
@@ -28,6 +29,8 @@ import type {
 } from "@/types";
 import { RepositoryNotFoundError } from "./errors";
 import type {
+  AdminOverviewStats,
+  AdminRepository,
   AppRepositories,
   AuditRepository,
   NewQuizAttempt,
@@ -35,6 +38,7 @@ import type {
   ProgressRepository,
   ProgressSnapshotDTO,
   QuizRepository,
+  RoleRepository,
   SubmissionHistoryRecord,
   UserRecord,
   UserRepository,
@@ -697,6 +701,108 @@ const auditRepo: AuditRepository = {
   },
 };
 
+const rolesRepo: RoleRepository = {
+  async listRolesForUser(userId) {
+    // Authorization input must never throw on malformed ids: an invalid id
+    // simply has no roles (and therefore no admin access).
+    if (!Number.isInteger(userId) || userId <= 0) return [];
+    const db = await getPgDb();
+    const rows = await db
+      .select({ role: schema.userRoles.role })
+      .from(schema.userRoles)
+      .where(eq(schema.userRoles.userId, userId));
+    return normalizeRoles(rows.map((row) => row.role));
+  },
+};
+
+/** Drizzle `count()` is typed as number, but coerce defensively anyway. */
+function toCount(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+const adminRepo: AdminRepository = {
+  async getOverviewStats(): Promise<AdminOverviewStats> {
+    const db = await getPgDb();
+    const now = Date.now();
+    const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000);
+
+    // All counts are independent, so they run in parallel. Every value is a
+    // real COUNT over the live tables — the dashboard never shows estimates.
+    const [
+      users,
+      admins,
+      mentors,
+      courses,
+      publishedCourses,
+      lessons,
+      exercises,
+      enrollments,
+      completedLessons,
+      inProgressLessons,
+      activeLearners,
+      quizAttempts,
+      passedQuizAttempts,
+      submissions,
+      submissionHistory,
+      notes,
+      bookmarks,
+      auditLogs,
+      newUsers7d,
+      newUsers30d,
+    ] = await Promise.all([
+      db.select({ value: count() }).from(schema.users),
+      db.select({ value: count() }).from(schema.userRoles).where(eq(schema.userRoles.role, "admin")),
+      db.select({ value: count() }).from(schema.userRoles).where(eq(schema.userRoles.role, "mentor")),
+      db.select({ value: count() }).from(schema.courses),
+      db.select({ value: count() }).from(schema.courses).where(eq(schema.courses.published, true)),
+      db.select({ value: count() }).from(schema.lessons),
+      db.select({ value: count() }).from(schema.exercises),
+      db.select({ value: count() }).from(schema.enrollments),
+      db.select({ value: count() }).from(schema.lessonProgress).where(eq(schema.lessonProgress.status, "completed")),
+      db.select({ value: count() }).from(schema.lessonProgress).where(eq(schema.lessonProgress.status, "in_progress")),
+      db.select({ value: countDistinct(schema.lessonProgress.userId) }).from(schema.lessonProgress),
+      db.select({ value: count() }).from(schema.quizAttempts),
+      // Same server pass threshold as grading (60%): score/total >= 60%.
+      db
+        .select({ value: count() })
+        .from(schema.quizAttempts)
+        .where(sql`${schema.quizAttempts.score} * 100 >= ${schema.quizAttempts.total} * ${QUIZ_PASS_PERCENT}`),
+      db.select({ value: count() }).from(schema.submissions),
+      db.select({ value: count() }).from(schema.submissionHistory),
+      db.select({ value: count() }).from(schema.lessonNotes),
+      db.select({ value: count() }).from(schema.lessonBookmarks),
+      db.select({ value: count() }).from(schema.auditLogs),
+      db.select({ value: count() }).from(schema.users).where(gte(schema.users.createdAt, since7d)),
+      db.select({ value: count() }).from(schema.users).where(gte(schema.users.createdAt, since30d)),
+    ]);
+
+    return {
+      users: toCount(users[0]?.value),
+      admins: toCount(admins[0]?.value),
+      mentors: toCount(mentors[0]?.value),
+      courses: toCount(courses[0]?.value),
+      publishedCourses: toCount(publishedCourses[0]?.value),
+      lessons: toCount(lessons[0]?.value),
+      exercises: toCount(exercises[0]?.value),
+      enrollments: toCount(enrollments[0]?.value),
+      completedLessons: toCount(completedLessons[0]?.value),
+      inProgressLessons: toCount(inProgressLessons[0]?.value),
+      activeLearners: toCount(activeLearners[0]?.value),
+      quizAttempts: toCount(quizAttempts[0]?.value),
+      passedQuizAttempts: toCount(passedQuizAttempts[0]?.value),
+      submissions: toCount(submissions[0]?.value),
+      submissionHistory: toCount(submissionHistory[0]?.value),
+      notes: toCount(notes[0]?.value),
+      bookmarks: toCount(bookmarks[0]?.value),
+      auditLogs: toCount(auditLogs[0]?.value),
+      newUsers7d: toCount(newUsers7d[0]?.value),
+      newUsers30d: toCount(newUsers30d[0]?.value),
+    };
+  },
+};
+
 export function createPostgresRepositories(): AppRepositories {
   return {
     users: usersRepo,
@@ -704,5 +810,7 @@ export function createPostgresRepositories(): AppRepositories {
     quiz: quizRepo,
     personal: personalRepo,
     audit: auditRepo,
+    roles: rolesRepo,
+    admin: adminRepo,
   };
 }

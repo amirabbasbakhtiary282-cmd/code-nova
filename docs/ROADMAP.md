@@ -15,6 +15,8 @@
    changelog ⏳
 8. Secure code runner architecture (isolated execution) ⏳
 9. Exercise judging and quiz engine ⏳
-10. Admin panel and analytics ⏳
+10. Admin panel and analytics ⏳ (مرحله اول: داشبورد آمار واقعی + ناوبری
+    ماژولار + RBAC سمت سرور + placeholderها — `docs/ADMIN.md`؛ ماژول‌های
+    مدیریتی و گزارش‌گیری پیشرفته باقی‌مانده)
 11. Persian AI tutor ⏳
 12. Performance/security hardening + release pipeline ⏳
