@@ -42,3 +42,19 @@ try {
 } catch {
   // best effort
 }
+
+// Warm the database BEFORE the first test of this file starts.
+//
+// The first use of the embedded engine boots the WASM runtime, applies every
+// migration and seeds the content set. Done lazily, that work ran inside the
+// first test body and was charged against the 5 s per-test timeout: under CPU
+// contention (parallel vitest forks on a shared runner) several files timed
+// out on their first test, and the failures moved from file to file between
+// runs. Doing the bootstrap here, at file setup, keeps it out of the test
+// budget without raising any timeout or changing any assertion.
+//
+// Files that need a pristine, unmigrated database (tests/db-health.test.ts)
+// call closePg() in their own beforeAll; the next getPgDb() then creates a
+// fresh in-memory engine, so their expectations still hold.
+const { getPgDb } = await import("@/db/pg");
+await getPgDb();
