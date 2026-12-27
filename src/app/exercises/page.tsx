@@ -57,6 +57,8 @@ function ExerciseCard({
 export default function ExercisesPage() {
   const [courseFilter, setCourseFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "solved" | "unsolved">("all");
+  const [difficultyFilter, setDifficultyFilter] = useState<"all" | "easy" | "challenge">("all");
+  const [query, setQuery] = useState("");
   const progress = useUserProgress();
 
   // Course chips are derived from content, not hardcoded.
@@ -66,13 +68,16 @@ export default function ExercisesPage() {
   );
 
   const filtered = useMemo(() => {
+    const q = query.trim();
     return lessonExercises.filter((item) => {
       if (courseFilter !== "all" && item.courseSlug !== courseFilter) return false;
+      if (difficultyFilter !== "all" && item.difficulty !== difficultyFilter) return false;
+      if (q && !item.title.includes(q) && !item.description.includes(q)) return false;
       if (statusFilter === "all") return true;
       const solved = Boolean(progress.exercises[item.slug]?.completed);
       return statusFilter === "solved" ? solved : !solved;
     });
-  }, [courseFilter, statusFilter, progress.exercises]);
+  }, [courseFilter, statusFilter, difficultyFilter, query, progress.exercises]);
 
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1 transition-colors ${
@@ -97,10 +102,28 @@ export default function ExercisesPage() {
           </div>
         </div>
 
-        <div className="mb-6 flex gap-2 text-xs">
-          <button onClick={() => setStatusFilter("all")} className={chip(statusFilter === "all")}>همه</button>
-          <button onClick={() => setStatusFilter("solved")} className={chip(statusFilter === "solved")}>حل‌شده</button>
-          <button onClick={() => setStatusFilter("unsolved")} className={chip(statusFilter === "unsolved")}>حل‌نشده</button>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="جستجو در عنوان و توضیح تمرین‌ها…"
+          aria-label="جستجو در تمرین‌ها"
+          className="mb-4 w-full rounded-lg border border-white/10 bg-surface px-4 py-2 text-sm outline-none focus:border-primary/50"
+        />
+
+        <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex gap-2">
+            <button onClick={() => setStatusFilter("all")} className={chip(statusFilter === "all")}>همه</button>
+            <button onClick={() => setStatusFilter("solved")} className={chip(statusFilter === "solved")}>حل‌شده</button>
+            <button onClick={() => setStatusFilter("unsolved")} className={chip(statusFilter === "unsolved")}>حل‌نشده</button>
+          </div>
+          <span className="text-muted-foreground">|</span>
+          <div className="flex gap-2">
+            <button onClick={() => setDifficultyFilter("all")} className={chip(difficultyFilter === "all")}>همه‌ی سطح‌ها</button>
+            <button onClick={() => setDifficultyFilter("easy")} className={chip(difficultyFilter === "easy")}>تمرین ساده</button>
+            <button onClick={() => setDifficultyFilter("challenge")} className={chip(difficultyFilter === "challenge")}>چالش ترکیبی</button>
+          </div>
+          <span className="text-muted-foreground">{filtered.length} تمرین</span>
         </div>
 
         {filtered.length === 0 ? (

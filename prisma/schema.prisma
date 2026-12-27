@@ -31,6 +31,9 @@ model User {
   lessonProgress LessonProgress[]
   submissions    Submission[]
   quizAttempts   QuizAttempt[]
+  notes          LessonNote[]
+  bookmarks      LessonBookmark[]
+  submissionHistory SubmissionHistory[]
   auditLogs      AuditLog[]
 
   @@map("users")
@@ -122,6 +125,7 @@ model Exercise {
   course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lesson      Lesson?       @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   submissions Submission[]
+  history     SubmissionHistory[]
 
   @@index([courseId])
   @@index([lessonId])
@@ -143,12 +147,14 @@ model Enrollment {
 }
 
 model LessonProgress {
-  id          Int      @id @default(autoincrement())
-  userId      Int      @map("user_id")
-  lessonId    Int      @map("lesson_id")
-  courseSlug  String   @map("course_slug") @db.VarChar(120)
-  lessonSlug  String   @map("lesson_slug") @db.VarChar(120)
-  completedAt DateTime @default(now()) @map("completed_at")
+  id          Int       @id @default(autoincrement())
+  userId      Int       @map("user_id")
+  lessonId    Int       @map("lesson_id")
+  courseSlug  String    @map("course_slug") @db.VarChar(120)
+  lessonSlug  String    @map("lesson_slug") @db.VarChar(120)
+  status      String    @default("completed") @db.VarChar(20) // in_progress | completed
+  completedAt DateTime? @map("completed_at")
+  updatedAt   DateTime  @default(now()) @map("updated_at")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
@@ -176,19 +182,70 @@ model Submission {
 }
 
 model QuizAttempt {
-  id        Int      @id @default(autoincrement())
-  userId    Int      @map("user_id")
-  lessonId  Int      @map("lesson_id")
-  score     Int
-  total     Int
-  createdAt DateTime @default(now()) @map("created_at")
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  lessonId   Int?     @map("lesson_id")
+  courseSlug String   @default("") @map("course_slug") @db.VarChar(120)
+  lessonSlug String?  @map("lesson_slug") @db.VarChar(120)
+  quizType   String   @default("lesson") @map("quiz_type") @db.VarChar(20) // lesson | course
+  score      Int
+  total      Int
+  answers    String   @default("[]") @map("answers") @db.Text // JSON: QuizAnswerResult[]
+  clientKey  String?  @map("client_key") @db.VarChar(80)
+  createdAt  DateTime @default(now()) @map("created_at")
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
 
-  @@unique([userId, lessonId])
-  @@index([userId])
+  @@unique([clientKey])
+  @@index([userId, createdAt])
+  @@index([userId, quizType, courseSlug, lessonSlug])
   @@map("quiz_attempts")
+}
+
+model SubmissionHistory {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  exerciseId   Int?     @map("exercise_id")
+  exerciseSlug String   @map("exercise_slug") @db.VarChar(190)
+  code         String   @default("") @db.MediumText
+  status       String   @default("saved") @db.VarChar(20) // pass | fail | saved
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise Exercise? @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+
+  @@index([userId, exerciseSlug, createdAt])
+  @@map("submission_history")
+}
+
+model LessonNote {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  courseSlug String   @map("course_slug") @db.VarChar(120)
+  lessonSlug String   @map("lesson_slug") @db.VarChar(120)
+  body       String   @default("") @db.Text
+  updatedAt  DateTime @default(now()) @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseSlug, lessonSlug])
+  @@map("lesson_notes")
+}
+
+model LessonBookmark {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  courseSlug String   @map("course_slug") @db.VarChar(120)
+  lessonSlug String   @map("lesson_slug") @db.VarChar(120)
+  kind       String   @default("bookmark") @db.VarChar(20) // bookmark | favorite
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseSlug, lessonSlug, kind])
+  @@map("lesson_bookmarks")
 }
 
 model AuditLog {

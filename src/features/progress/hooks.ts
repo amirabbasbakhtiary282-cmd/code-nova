@@ -4,13 +4,23 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useSession } from "next-auth/react";
 import { syncExerciseComplete, syncLessonComplete } from "@/features/progress/actions";
 import {
+  deleteNote,
+  getNote,
+  getProgress,
   getCourseProgress,
   getEmptyProgress,
-  getProgress,
+  isBookmarked,
   markExerciseComplete,
   markLessonComplete,
+  markLessonStarted,
+  recordQuizAttempt,
+  saveNote,
   subscribeProgress,
+  toggleBookmark,
 } from "@/features/progress/storage";
+import { deleteNoteAction, saveNoteAction, toggleBookmarkAction } from "@/features/personal/actions";
+import type { StoredLessonNote, StoredQuizAttempt } from "@/features/progress/types";
+import type { BookmarkKind } from "@/types";
 import type { UserProgress } from "@/features/progress/types";
 
 function useProgressStore(): { progress: UserProgress; userId: string | null } {
@@ -92,3 +102,118 @@ export function useExerciseProgress(exerciseSlug: string) {
 export function useUserProgress() {
   return useProgressStore().progress;
 }
+
+/** Marks the lesson as started (in-progress) the first time it is opened. */
+export function useLessonStarted(courseSlug: string, lessonSlug: string) {
+  const { userId } = useProgressStore();
+
+  const start = useCallback(() => {
+    markLessonStarted(courseSlug, lessonSlug, userId);
+  }, [courseSlug, lessonSlug, userId]);
+
+  return { start };
+}
+
+export function useQuizAttempts(courseSlug?: string, lessonSlug?: string, quizType?: "lesson" | "course") {
+  const { progress } = useProgressStore();
+  const attempts = useMemo(() => {
+    const all = progress.quizAttempts ?? [];
+    return all
+      .filter(
+        (attempt) =>
+          (!courseSlug || attempt.courseSlug === courseSlug) &&
+          (!lessonSlug || attempt.lessonSlug === lessonSlug) &&
+          (!quizType || attempt.quizType === quizType),
+      )
+      .slice()
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }, [progress.quizAttempts, courseSlug, lessonSlug, quizType]);
+
+  return attempts;
+}
+
+/** Stores a (server-)graded attempt in the local mirror for stats/history. */
+export function useRecordQuizAttempt() {
+  const { userId } = useProgressStore();
+
+  return useCallback(
+    (attempt: StoredQuizAttempt) => {
+      recordQuizAttempt(attempt, userId);
+    },
+    [userId],
+  );
+}
+
+export interface NoteState {
+  note: StoredLessonNote | null;
+  save: (body: string) => void;
+  remove: () => void;
+}
+
+export function useLessonNote(courseSlug: string, lessonSlug: string): NoteState {
+  const { progress, userId } = useProgressStore();
+  const key = `${courseSlug}:${lessonSlug}`;
+  const note = useMemo(
+    () => (progress.notes ?? []).find((item) => `${item.courseSlug}:${item.lessonSlug}` === key) ?? null,
+    [progress.notes, key],
+  );
+
+  const save = useCallback(
+    (body: string) => {
+      const saved = saveNote(courseSlug, lessonSlug, body, userId);
+      if (saved) void saveNoteAction({ courseSlug, lessonSlug, body: saved.body }).catch(() => {});
+    },
+    [courseSlug, lessonSlug, userId],
+  );
+
+  const remove = useCallback(() => {
+    deleteNote(courseSlug, lessonSlug, userId);
+    void deleteNoteAction(courseSlug, lessonSlug).catch(() => {});
+  }, [courseSlug, lessonSlug, userId]);
+
+  return { note, save, remove };
+}
+
+export interface BookmarksState {
+  bookmarked: boolean;
+  favorited: boolean;
+  toggleBookmark: () => void;
+  toggleFavorite: () => void;
+}
+
+export function useLessonBookmarks(courseSlug: string, lessonSlug: string): BookmarksState {
+  const { progress, userId } = useProgressStore();
+
+  const isActive = useCallback(
+    (kind: BookmarkKind) =>
+      (progress.bookmarks ?? []).some(
+        (item) => item.courseSlug === courseSlug && item.lessonSlug === lessonSlug && item.kind === kind,
+      ),
+    [progress.bookmarks, courseSlug, lessonSlug],
+  );
+
+  const toggle = useCallback(
+    (kind: BookmarkKind) => () => {
+      toggleBookmark(courseSlug, lessonSlug, kind, userId);
+      void toggleBookmarkAction(courseSlug, lessonSlug, kind).catch(() => {});
+    },
+    [courseSlug, lessonSlug, userId],
+  );
+
+  return {
+    bookmarked: isActive("bookmark"),
+    favorited: isActive("favorite"),
+    toggleBookmark: toggle("bookmark"),
+    toggleFavorite: toggle("favorite"),
+  };
+}
+
+export function useBookmarkedLessons(kind: BookmarkKind = "bookmark") {
+  const { progress } = useProgressStore();
+  return useMemo(
+    () => (progress.bookmarks ?? []).filter((item) => item.kind === kind),
+    [progress.bookmarks, kind],
+  );
+}
+
+export { isBookmarked, getNote };

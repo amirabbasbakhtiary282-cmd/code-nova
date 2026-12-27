@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import Editor from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
@@ -12,9 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { PersonalPanel } from "@/components/learning/personal-panel";
+import { QuizPanel } from "@/components/learning/quiz-panel";
 import { exercisesOf, exerciseHrefFor, exerciseSlugFor, isBrowserRunnerLanguage } from "@/content/courses";
-import { useCourseProgress, useLessonProgress } from "@/features/progress/hooks";
-import type { Lesson, LessonCodeExample, LessonExercise } from "@/types";
+import { useCourseProgress, useLessonProgress, useLessonStarted } from "@/features/progress/hooks";
+import type { Lesson, LessonCodeExample, LessonExercise, PublicQuizQuestion } from "@/types";
 
 interface LessonViewClientProps {
   courseSlug: string;
@@ -27,6 +29,7 @@ interface LessonViewClientProps {
   nextCourseTitle?: string;
   relatedLesson?: Lesson;
   relatedCourseSlug?: string;
+  quizQuestions: PublicQuizQuestion[];
 }
 
 function buildPreviewDoc(example: LessonCodeExample) {
@@ -156,8 +159,14 @@ export function LessonViewClient({
   nextCourseTitle,
   relatedLesson,
   relatedCourseSlug,
+  quizQuestions,
 }: LessonViewClientProps) {
   const lessonProgress = useLessonProgress(courseSlug, lesson.slug);
+  const { start } = useLessonStarted(courseSlug, lesson.slug);
+  // Mark as in-progress the first time this lesson is opened.
+  useEffect(() => {
+    start();
+  }, [start]);
   const courseProgress = useCourseProgress(
     courseSlug,
     allLessons.map((item) => item.slug),
@@ -309,6 +318,12 @@ export function LessonViewClient({
           ) : null}
         </Card>
       ) : null}
+
+      {quizQuestions.length > 0 ? (
+        <QuizPanel quizType="lesson" courseSlug={courseSlug} lessonSlug={lesson.slug} questions={quizQuestions} />
+      ) : null}
+
+      <PersonalPanel courseSlug={courseSlug} lessonSlug={lesson.slug} />
 
       {lesson.stuckHints && lesson.stuckHints.length > 0 ? (
         <Card className="mt-8 border-warning/25 bg-warning/5">

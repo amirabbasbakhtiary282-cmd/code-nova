@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/header";
 import { LessonViewClient } from "@/components/learning/lesson-view-client";
 import { courses } from "@/content/courses/courses";
 import { getLessonsForCourse } from "@/content/courses";
+import { getPublicQuiz } from "@/server/services/quiz-service";
 
 interface LessonPageProps {
   params: Promise<{ courseSlug: string; lessonSlug: string }>
@@ -43,6 +44,7 @@ export default async function LessonPage({ params }: LessonPageProps) {
   const relatedLesson = (getLessonsForCourse(relatedCourseSlug) ?? []).find(
     (item) => item.slug === lesson.relatedLessonSlug,
   );
+  const quizQuestions = getPublicQuiz("lesson", courseSlug, lessonSlug);
 
   return (
     <>
@@ -58,6 +60,7 @@ export default async function LessonPage({ params }: LessonPageProps) {
         nextCourseTitle={nextCourse?.title}
         relatedLesson={relatedLesson}
         relatedCourseSlug={relatedCourseSlug}
+        quizQuestions={quizQuestions ?? []}
       />
     </>
   );

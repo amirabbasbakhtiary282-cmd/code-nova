@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { exerciseHrefFor, isBrowserRunnerLanguage, lessonExercises } from "@/content/courses";
 import { useExerciseProgress } from "@/features/progress/hooks";
+import { recordSubmissionAction } from "@/features/personal/actions";
+import { SubmissionHistory } from "@/components/learning/submission-history";
 import { simpleCheck, type CodeBuffers, type LabMode } from "@/features/lab/exercise-check";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
@@ -203,12 +205,20 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
     setCheckResult("idle");
   };
 
+  const [historyKey, setHistoryKey] = useState(0);
+
   const runCheck = () => {
     if (!exercise) {
       setCheckResult("idle");
       return;
     }
-    setCheckResult(simpleCheck(mode, buffers, exercise.starterCode, exercise.slug) ? "pass" : "fail");
+    const passed = simpleCheck(mode, buffers, exercise.starterCode, exercise.slug);
+    setCheckResult(passed ? "pass" : "fail");
+    // Best-effort submission record — guests are ignored server-side; the
+    // server re-runs the check before storing a "pass".
+    void recordSubmissionAction({ exerciseSlug: exercise.slug, code: JSON.stringify(buffers), status: passed ? "pass" : "fail" })
+      .then(() => setHistoryKey((key) => key + 1))
+      .catch(() => {});
   };
 
   const editorProps = {
@@ -303,6 +313,7 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
 
       {checkResult === "pass" ? <p className="mt-2 text-sm text-success">بررسی ساده موفق بود ✅</p> : null}
       {checkResult === "fail" ? <p className="mt-2 text-sm text-error">بررسی ساده رد شد. کد را با راهنما تطبیق بده.</p> : null}
+      {exercise ? <SubmissionHistory key={historyKey} exerciseSlug={exercise.slug} /> : null}
     </>
   );
 }

@@ -7,20 +7,28 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { QuizPanel } from "@/components/learning/quiz-panel";
 import { useCourseProgress } from "@/features/progress/hooks";
-import type { Course, Lesson } from "@/types";
+import type { Course, Lesson, PublicQuizQuestion } from "@/types";
 
 interface CourseDetailClientProps {
   course: Course;
   lessons: Lesson[];
   nextCourseTitle?: string;
+  finalExamQuestions?: PublicQuizQuestion[];
 }
 
-export function CourseDetailClient({ course, lessons, nextCourseTitle }: CourseDetailClientProps) {
+export function CourseDetailClient({ course, lessons, nextCourseTitle, finalExamQuestions = [] }: CourseDetailClientProps) {
   const { slug: courseSlug, title: courseTitle, description: courseDescription } = course;
   const [unlockAll, setUnlockAll] = useState(false);
   const [lockedHint, setLockedHint] = useState<string>("");
+  const [lessonQuery, setLessonQuery] = useState("");
   const lessonSlugs = lessons.map((lesson) => lesson.slug);
+  const visibleLessons = lessons.filter((lesson) => {
+    const q = lessonQuery.trim();
+    if (!q) return true;
+    return lesson.title.includes(q) || String(lesson.order).includes(q);
+  });
   const progress = useCourseProgress(courseSlug, lessonSlugs);
 
   return (
@@ -81,11 +89,28 @@ export function CourseDetailClient({ course, lessons, nextCourseTitle }: CourseD
         {lockedHint ? <p className="text-xs text-warning">{lockedHint}</p> : null}
       </div>
 
-      <div className="mt-8 space-y-3">
-        {lessons.map((lesson, index) => {
+      <div className="mt-8">
+        <input
+          type="search"
+          value={lessonQuery}
+          onChange={(event) => setLessonQuery(event.target.value)}
+          placeholder="جستجو در درس‌های این دوره…"
+          aria-label="جستجو در درس‌های دوره"
+          className="w-full rounded-lg border border-white/10 bg-surface px-4 py-2 text-sm outline-none focus:border-primary/50"
+        />
+      </div>
+
+      <div className="mt-4 space-y-3">
+        {visibleLessons.length === 0 ? (
+          <p className="rounded-xl border border-white/10 bg-surface/70 p-6 text-center text-sm text-muted-foreground">
+            درسی با این عبارت پیدا نشد.
+          </p>
+        ) : null}
+        {visibleLessons.map((lesson) => {
+          const globalIndex = lessons.findIndex((item) => item.id === lesson.id);
           const isCompleted = progress.completedSet.has(lesson.slug);
-          const prev = lessons[index - 1];
-          const prevCompleted = index === 0 || (prev ? progress.completedSet.has(prev.slug) : true);
+          const prev = lessons[globalIndex - 1];
+          const prevCompleted = globalIndex === 0 || (prev ? progress.completedSet.has(prev.slug) : true);
           const locked = !prevCompleted && !unlockAll;
           const status = isCompleted ? "کامل" : locked ? "قفل" : "در حال";
 
@@ -123,6 +148,10 @@ export function CourseDetailClient({ course, lessons, nextCourseTitle }: CourseD
           );
         })}
       </div>
+
+      {finalExamQuestions.length > 0 ? (
+        <QuizPanel quizType="course" courseSlug={courseSlug} questions={finalExamQuestions} />
+      ) : null}
     </motion.main>
   );
 }
