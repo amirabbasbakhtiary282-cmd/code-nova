@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createSqliteRepositories, RepositoryNotFoundError } from "@/server/repositories/sqlite";
-import { getQuizQuestions } from "@/content/quizzes";
+// Driver-agnostic: the same suite runs on the embedded PostgreSQL engine by
+// default, or on a real server via TEST_DATABASE_URL (see tests/setup.ts).
+import { getRepositories, RepositoryNotFoundError } from "@/server/repositories";
 import type { AppRepositories } from "@/server/repositories";
+import { getQuizQuestions } from "@/content/quizzes";
 
 let repos: AppRepositories;
 let userA: { id: number };
@@ -19,7 +21,7 @@ async function makeUser(label: string) {
 }
 
 beforeAll(async () => {
-  repos = createSqliteRepositories();
+  repos = getRepositories();
   userA = await makeUser("a");
   userB = await makeUser("b");
 });

@@ -2,7 +2,34 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// Per-process database file — must run before any app module reads DB_FILE.
+// Test database selection — must run before any app module reads the env.
+//
+// Default: the embedded PostgreSQL engine (PGlite, in-process, in-memory).
+// It runs the REAL PostgreSQL migrations from drizzle-pg/, so the repository
+// tests exercise the same SQL dialect the production server uses.
+//
+// Set TEST_DATABASE_URL to run the same suite against a scratch PostgreSQL
+// server (e.g. a CI service container):
+//   TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/codenova_test npm test
+// Never point this at production data.
+const externalTestDatabase = process.env.TEST_DATABASE_URL?.trim();
+
+if (externalTestDatabase) {
+  process.env.DB_DRIVER = "postgres";
+  process.env.DATABASE_URL = externalTestDatabase;
+} else {
+  delete process.env.DATABASE_URL;
+  process.env.DB_DRIVER = "pglite";
+  // In-memory: every test file (vitest fork) gets a pristine database.
+  process.env.DB_PGLITE_DIR = ":memory:";
+}
+
+// Migrations and content seeding always run for the test database.
+process.env.DB_AUTO_MIGRATE = "true";
+process.env.DB_AUTO_SEED = "true";
+
+// The legacy SQLite driver keeps a per-process database file so its own test
+// file stays isolated from anything else on disk.
 const file = path.join(os.tmpdir(), `codenova-test-${process.pid}-${Date.now()}.db`);
 process.env.DB_FILE = file;
 try {

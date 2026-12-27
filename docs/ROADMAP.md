@@ -4,8 +4,9 @@
 2. Frontend rebuild v2 (motion, hero, progress layer, real lab) ✅
 3. Core bug-fix pass (progress store infinite loop, offline fonts/build,
    lesson preview staleness, lab rewrite, streak timezone, lint) ✅
-4. Auth + DB integration ✅ (live: SQLite + Drizzle + NextAuth v5 Credentials,
-   repository interface; production path: Prisma/MySQL artifacts committed —
+4. Auth + DB integration ✅ (live: PostgreSQL + Drizzle + NextAuth v5
+   Credentials, repository interface; legacy SQLite driver + Prisma/MySQL
+   reference kept for rollback —
    activation requires an unrestricted machine, see prisma/README.md)
 5. Content expansion: 10 courses / 80+ lessons ⏳ (next)
 6. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
