@@ -45,7 +45,16 @@ export const authConfig = {
   callbacks: {
     authorized({ auth: session, request }) {
       const { pathname } = request.nextUrl;
-      const isProtected = pathname.startsWith("/dashboard") || pathname.startsWith("/profile");
+      // /admin requires a session here (guests → /login). Authorization
+      // (the admin role) is NOT decided at the edge: the proxy has no
+      // database access, so the admin layout/pages/API re-check the role
+      // server-side and answer 403 for authenticated non-admins. The proxy
+      // only proves "someone is logged in"; the server proves "this user
+      // may administer". /api/admin/* is intentionally NOT listed: API
+      // callers must get JSON 401/403 from the route handler, not an HTML
+      // login redirect.
+      const isProtected =
+        pathname.startsWith("/dashboard") || pathname.startsWith("/profile") || pathname.startsWith("/admin");
       if (!isProtected || session?.user) return true;
 
       // When TLS terminates at the preview/reverse proxy, Next's internal URL

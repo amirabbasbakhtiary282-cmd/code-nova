@@ -51,6 +51,9 @@ const nextConfig: NextConfig = {
   // those cross-origin dev assets unless the preview hostname is allowed.
   allowedDevOrigins: ["*.e2b.app"],
   experimental: {
+    // Required for forbidden()/unauthorized() (admin 403/401 boundaries). Without
+    // it those calls throw and the admin layout returns a 500 instead of 403/401.
+    authInterrupts: true,
     serverActions: {
       // This exception is limited to dev previews. Production relies on the
       // reverse proxy forwarding its public host as x-forwarded-host.
