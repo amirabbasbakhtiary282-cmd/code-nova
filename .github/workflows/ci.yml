@@ -21,9 +21,40 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # Content/quiz QA (cheap, runs on src/content directly — no database).
+      - run: npm run qa:content
+      - run: npm run qa:quizzes
       # The production build must not need a database: every DB access happens
       # at request time, never at build time.
       - run: npm run build
+
+  e2e:
+    name: E2E · Playwright (Chromium/Firefox/WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Browsers download from the Playwright CDN on the runner (not
+      # available in restricted sandboxes); versions are pinned by the
+      # @playwright/test devDependency + lockfile.
+      - run: npx playwright install --with-deps chromium firefox webkit
+      # playwright.config.ts starts a production build on a disposable
+      # in-memory PGlite database — it never touches a hosted database.
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   test-embedded:
     name: Tests · embedded PostgreSQL (PGlite)

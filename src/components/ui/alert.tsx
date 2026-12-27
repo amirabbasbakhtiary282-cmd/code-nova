@@ -13,7 +13,12 @@ const styles: Record<Variant, string> = {
 export function Alert({
   variant = "info",
   className,
+  role,
   ...props
 }: HTMLAttributes<HTMLDivElement> & { variant?: Variant }) {
-  return <div role="alert" className={cn("rounded-xl border p-3 text-sm", styles[variant], className)} {...props} />;
+  // Only errors interrupt (role="alert"); successes announce politely, and
+  // static informational/warning notes stay silent instead of being read
+  // aloud on every page render. Callers may override via `role`.
+  const liveRole = role ?? (variant === "error" ? "alert" : variant === "success" ? "status" : undefined);
+  return <div role={liveRole} className={cn("rounded-xl border p-3 text-sm", styles[variant], className)} {...props} />;
 }

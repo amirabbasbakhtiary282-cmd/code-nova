@@ -7,14 +7,27 @@ interface BreadcrumbItem {
 
 export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
   return (
-    <nav aria-label="breadcrumb" className="mb-4 text-sm text-muted-foreground">
+    <nav aria-label="مسیر صفحه" className="mb-4 text-sm text-muted-foreground">
       <ol className="flex flex-wrap items-center gap-2">
-        {items.map((item, idx) => (
-          <li key={`${item.label}-${idx}`} className="inline-flex items-center gap-2">
-            {item.href ? <Link href={item.href} className="hover:text-foreground">{item.label}</Link> : <span>{item.label}</span>}
-            {idx < items.length - 1 ? <span>/</span> : null}
-          </li>
-        ))}
+        {items.map((item, idx) => {
+          const isLast = idx === items.length - 1;
+          return (
+            <li key={`${item.label}-${idx}`} className="inline-flex items-center gap-2">
+              {item.href && !isLast ? (
+                <Link href={item.href} className="hover:text-foreground">
+                  {item.label}
+                </Link>
+              ) : (
+                <span aria-current={isLast ? "page" : undefined}>{item.label}</span>
+              )}
+              {isLast ? null : (
+                <span aria-hidden="true" className="text-muted-foreground/60">
+                  /
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </nav>
   );

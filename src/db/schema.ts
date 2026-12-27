@@ -183,7 +183,10 @@ export const quizAttempts = sqliteTable(
       .default(sql`(unixepoch() * 1000)`),
   },
   (t) => [
-    uniqueIndex("quiz_attempts_client_key_idx").on(t.clientKey),
+    // Per-user uniqueness, mirroring drizzle-pg 0001: the key is
+    // client-generated, so a global index lets one learner's key block (and
+    // leak) another's attempt.
+    uniqueIndex("quiz_attempts_user_client_key_idx").on(t.userId, t.clientKey),
     index("quiz_attempts_user_created_idx").on(t.userId, t.createdAt),
     index("quiz_attempts_user_quiz_idx").on(t.userId, t.quizType, t.courseSlug, t.lessonSlug),
   ],

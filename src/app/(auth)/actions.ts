@@ -1,15 +1,30 @@
 "use server";
 
 import { AuthError } from "next-auth";
+import { headers } from "next/headers";
 import { signIn } from "@/auth";
 import { registerUser, RegistrationError } from "@/server/services/auth-service";
 import { safeCallbackPath } from "@/lib/redirects";
+import { checkRateLimit, clientIpFromHeaders, LOGIN_LIMIT, REGISTER_LIMIT } from "@/lib/rate-limit";
+
+const RATE_LIMITED_MESSAGE = "تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کن.";
+
+/** Shares buckets with the REST entry points (see src/lib/rate-limit.ts). */
+async function rateLimited(kind: "register" | "login"): Promise<boolean> {
+  const { limit, windowMs } = kind === "register" ? REGISTER_LIMIT : LOGIN_LIMIT;
+  const ip = clientIpFromHeaders(await headers());
+  return !checkRateLimit(`${kind}:${ip}`, limit, windowMs).ok;
+}
 
 export interface AuthFormState {
   error?: string;
 }
 
 export async function loginAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  if (await rateLimited("login")) {
+    return { error: RATE_LIMITED_MESSAGE };
+  }
+
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const callbackUrl = safeCallbackPath(String(formData.get("callbackUrl") ?? "/dashboard"));
@@ -31,6 +46,10 @@ export async function loginAction(_prev: AuthFormState, formData: FormData): Pro
 }
 
 export async function registerAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  if (await rateLimited("register")) {
+    return { error: RATE_LIMITED_MESSAGE };
+  }
+
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");

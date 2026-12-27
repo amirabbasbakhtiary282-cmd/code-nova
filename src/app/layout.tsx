@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
 import { ScrollProgress } from "@/components/ui/scroll-progress";
@@ -8,6 +8,18 @@ import "./globals.css";
 // by scripts/copy-fonts.mjs and declared with @font-face in globals.css).
 // This keeps builds working in offline/restricted networks where
 // fonts.googleapis.com is unreachable.
+
+/**
+ * Explicit viewport: `viewportFit: "cover"` opts into safe-area insets on
+ * notched phones (the header/nav consume them), and the theme color matches
+ * the dark shell instead of the browser default chrome.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#050510",
+};
 
 export const metadata: Metadata = {
   title: {

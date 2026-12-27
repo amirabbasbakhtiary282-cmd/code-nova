@@ -52,6 +52,16 @@ describe("lesson progress lifecycle", () => {
     expect(snapshot.lessons["git-github:git-branches-and-merge"].completedAt).toBe("2026-12-01T10:00:00.000Z");
   });
 
+  it("never moves updatedAt backwards when an older completion is re-merged", async () => {
+    // State from the earliest-completion test above: completedAt 2026-12-01,
+    // updatedAt 2026-12-20 for this lesson.
+    await repos.progress.markLessonComplete(userA.id, "git-github", "git-branches-and-merge", "2026-12-05T10:00:00.000Z");
+    const snapshot = await repos.progress.getSnapshot(userA.id);
+    const lesson = snapshot.lessons["git-github:git-branches-and-merge"];
+    expect(lesson.completedAt).toBe("2026-12-01T10:00:00.000Z");
+    expect(lesson.updatedAt).toBe("2026-12-20T10:00:00.000Z");
+  });
+
   it("rejects unknown courses/lessons instead of writing orphan rows", async () => {
     await expect(
       repos.progress.markLessonComplete(userA.id, "no-such-course", "x"),
@@ -169,6 +179,50 @@ describe("guest → account merge is idempotent", () => {
     expect(second.notes?.filter((note) => note.body === "یادداشت از مهمان")).toHaveLength(1);
     expect(second.bookmarks?.filter((bookmark) => bookmark.lessonSlug === "algorithms-recursion-trees")).toHaveLength(1);
   });
+
+  it("does not duplicate legacy attempts that carry no clientKey", async () => {
+    // Attempts recorded before client keys existed (or by clients that omit
+    // them) have clientKey undefined. ProgressSync re-pushes the whole local
+    // snapshot on every login, so merge must recognize these by fingerprint
+    // instead of inserting a fresh row each time.
+    const questions = getQuizQuestions("lesson", "python", "python-loops")!;
+    const legacySnapshot = {
+      lessons: {},
+      exercises: {},
+      learningDays: [] as string[],
+      quizAttempts: [
+        {
+          quizType: "lesson" as const,
+          courseSlug: "python",
+          lessonSlug: "python-loops",
+          score: 0,
+          total: 3,
+          percent: 0,
+          passed: false,
+          answers: questions.map((question) => ({
+            questionId: question.id,
+            topic: question.topic,
+            selectedOptionIds: ["a"],
+            correct: false,
+            pointsAwarded: 0,
+            points: question.points,
+            correctOptionIds: question.correctOptionIds,
+            explanation: question.explanation,
+          })),
+          createdAt: "2026-12-13T09:00:00.000Z",
+        },
+      ],
+    };
+
+    const first = await repos.progress.mergeSnapshot(userB.id, legacySnapshot);
+    const second = await repos.progress.mergeSnapshot(userB.id, legacySnapshot);
+    const count = (snapshot: typeof first) =>
+      (snapshot.quizAttempts ?? []).filter(
+        (attempt) => attempt.courseSlug === "python" && attempt.lessonSlug === "python-loops",
+      ).length;
+    expect(count(first)).toBe(1);
+    expect(count(second)).toBe(1);
+  });
 });
 
 describe("notes & bookmarks are per-user and conflict-safe", () => {
@@ -188,6 +242,40 @@ describe("notes & bookmarks are per-user and conflict-safe", () => {
     await repos.personal.deleteNote(userA.id, "react", "react-state-usestate");
     const afterDelete = await repos.personal.listNotes(userA.id);
     expect(afterDelete.some((item) => item.lessonSlug === "react-state-usestate")).toBe(false);
+  });
+
+  it("concurrent note saves resolve to the newest updatedAt regardless of order", async () => {
+    // Two tabs racing: the older snapshot must never clobber the newer note,
+    // even when both writes are in flight at the same time.
+    await Promise.all([
+      repos.personal.saveNote(userA.id, {
+        courseSlug: "nodejs",
+        lessonSlug: "nodejs-runtime-and-npm",
+        body: "نوشتهٔ قدیمی‌تر",
+        updatedAt: "2026-12-10T08:00:00.000Z",
+      }),
+      repos.personal.saveNote(userA.id, {
+        courseSlug: "nodejs",
+        lessonSlug: "nodejs-runtime-and-npm",
+        body: "نوشتهٔ جدیدتر",
+        updatedAt: "2026-12-18T08:00:00.000Z",
+      }),
+    ]);
+    const notes = await repos.personal.listNotes(userA.id);
+    const note = notes.find((item) => item.lessonSlug === "nodejs-runtime-and-npm");
+    expect(note?.body).toBe("نوشتهٔ جدیدتر");
+    await repos.personal.deleteNote(userA.id, "nodejs", "nodejs-runtime-and-npm");
+  });
+
+  it("concurrent bookmark toggles serialize instead of both reporting the same state", async () => {
+    const [first, second] = await Promise.all([
+      repos.personal.toggleBookmark(userA.id, "sql", "sql-joins-relations", "bookmark"),
+      repos.personal.toggleBookmark(userA.id, "sql", "sql-joins-relations", "bookmark"),
+    ]);
+    // Exactly one of the two racing toggles turns it on, the other turns it off.
+    expect([first.active, second.active].sort()).toEqual([false, true]);
+    const bookmarks = await repos.personal.listBookmarks(userA.id, "bookmark");
+    expect(bookmarks.some((item) => item.lessonSlug === "sql-joins-relations")).toBe(false);
   });
 
   it("bookmark toggle flips state and stays user-scoped", async () => {

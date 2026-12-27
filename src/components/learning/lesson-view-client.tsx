@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import Editor from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
 import { AlertTriangle, CheckCircle2, Compass, HelpCircle, Lightbulb, ListChecks, Sparkles } from "lucide-react";
 import { Breadcrumb } from "@/components/layout/breadcrumb";
@@ -16,6 +15,7 @@ import { PersonalPanel } from "@/components/learning/personal-panel";
 import { QuizPanel } from "@/components/learning/quiz-panel";
 import { exercisesOf, exerciseHrefFor, exerciseSlugFor, isBrowserRunnerLanguage } from "@/content/courses";
 import { useCourseProgress, useLessonProgress, useLessonStarted } from "@/features/progress/hooks";
+import { escapeClosingScriptTag, escapeClosingStyleTag } from "@/features/lab/srcdoc";
 import type { Lesson, LessonCodeExample, LessonExercise, PublicQuizQuestion } from "@/types";
 
 interface LessonViewClientProps {
@@ -38,11 +38,11 @@ function buildPreviewDoc(example: LessonCodeExample) {
   }
   if (example.language === "css") {
     const fixture = example.previewHtml ?? "<div class='card'>نمونه خروجی CSS</div>";
-    const safeCss = example.code.replace(/<\/style>/gi, "<\\/style>");
+    const safeCss = escapeClosingStyleTag(example.code);
     return `<!doctype html><html lang='fa' dir='rtl'><head><meta charset='utf-8'><style>${safeCss}</style></head><body>${fixture}</body></html>`;
   }
 
-  const safeCode = example.code.replace(/<\/script>/gi, "<\\/script>");
+  const safeCode = escapeClosingScriptTag(example.code);
   const fixture = example.previewHtml ?? "";
   return `<!doctype html><html lang='fa' dir='rtl'><body>${fixture}<h3>خروجی کنسول</h3><pre id='out'></pre><script>const oldLog = console.log;const formatLogValue=(value)=>{if(typeof value==='string')return value;if(value===undefined)return 'undefined';try{const json=JSON.stringify(value);return json===undefined?String(value):json;}catch{return String(value);}};console.log=(...args)=>{document.getElementById('out').textContent += args.map(formatLogValue).join(' ') + '\\n';oldLog(...args);};${safeCode}</script></body></html>`;
 }
@@ -71,13 +71,21 @@ function CodeExampleCard({
         {!canRun ? <Badge variant="warning">نمایش کد</Badge> : null}
       </div>
       <div className={`mt-4 grid gap-4 ${canRun ? "lg:grid-cols-2" : ""}`}>
-        <div className="h-72 overflow-hidden rounded-lg border border-white/10" dir="ltr">
-          <Editor
-            language={example.language === "javascript" ? "javascript" : example.language}
-            value={example.code}
-            theme="vs-dark"
-            options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, fontFamily: "var(--font-mono)" }}
-          />
+        {/*
+          Read-only worked examples render as plain <pre>, not Monaco:
+          lesson pages are reading pages, and shipping the full editor
+          (multi-MB, hydration-heavy, poor small-screen keyboard/scroll
+          behaviour) to display static code hurt low-end phones. The
+          interactive editor belongs to /lab, which lazy-loads it.
+        */}
+        <div className="h-72 overflow-hidden rounded-lg border border-white/10 bg-[#0A0A1A]" dir="ltr">
+          <pre
+            tabIndex={0}
+            aria-label={`کد مثال: ${example.language.toUpperCase()}`}
+            className="h-full overflow-auto p-3 text-left text-xs leading-5 text-slate-100 [font-family:var(--font-mono)]"
+          >
+            <code>{example.code}</code>
+          </pre>
         </div>
         {canRun ? (
           <div className="overflow-hidden rounded-lg border border-white/10 bg-white">
@@ -87,7 +95,7 @@ function CodeExampleCard({
                 اجرا
               </Button>
             </div>
-            <iframe key={runId} title={`preview-${lessonSlug}-${runId}`} className="h-60 w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
+            <iframe key={runId} title={`پیش‌نمایش مثال ${lessonSlug}`} className="h-60 w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
           </div>
         ) : null}
       </div>

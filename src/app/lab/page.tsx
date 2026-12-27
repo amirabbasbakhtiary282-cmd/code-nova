@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { Header } from "@/components/layout/header";
 import { Alert } from "@/components/ui/alert";
@@ -14,6 +15,15 @@ import { useExerciseProgress } from "@/features/progress/hooks";
 import { recordSubmissionAction } from "@/features/personal/actions";
 import { SubmissionHistory } from "@/components/learning/submission-history";
 import { simpleCheck, type CodeBuffers, type LabMode } from "@/features/lab/exercise-check";
+import { escapeClosingScriptTag, escapeClosingStyleTag } from "@/features/lab/srcdoc";
+import {
+  adoptGuestDrafts,
+  browserDraftStorage,
+  GUEST_DRAFT_OWNER,
+  loadLabDrafts,
+  saveLabDrafts,
+  userDraftOwner,
+} from "@/features/lab/draft-storage";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -43,53 +53,21 @@ const defaultTemplates: Record<LabMode, CodeBuffers> = {
   },
 };
 
-function isBrowser() {
-  return typeof window !== "undefined";
-}
-
-function draftKey(scope: string, buffer: keyof CodeBuffers) {
-  return `codenova:lab:${scope}:${buffer}`;
-}
-
-function loadBuffers(scope: string, fallback: CodeBuffers): CodeBuffers {
-  if (!isBrowser()) return fallback;
-  const read = (buffer: keyof CodeBuffers) => {
-    try {
-      return window.localStorage.getItem(draftKey(scope, buffer));
-    } catch {
-      return null;
-    }
-  };
-  return {
-    html: read("html") ?? fallback.html,
-    css: read("css") ?? fallback.css,
-    js: read("js") ?? fallback.js,
-  };
-}
-
-function saveBuffers(scope: string, buffers: CodeBuffers) {
-  if (!isBrowser()) return;
-  try {
-    window.localStorage.setItem(draftKey(scope, "html"), buffers.html);
-    window.localStorage.setItem(draftKey(scope, "css"), buffers.css);
-    window.localStorage.setItem(draftKey(scope, "js"), buffers.js);
-  } catch (error) {
-    console.warn("[lab] could not persist draft:", error);
-  }
-}
-
 function buildSrcDoc(mode: LabMode, buffers: CodeBuffers) {
-  // Escape sequences that would prematurely close the host tags inside srcDoc.
-  const safeCss = buffers.css.replace(/<\/style>/gi, "<\\/style>");
-  const safeJs = buffers.js.replace(/<\/script>/gi, "<\\/script>");
+  // Escape every `</script` / `</style` prefix (not just the exact
+  // `</script>` form): the HTML parser also terminates those elements at
+  // `</script >`, `</script/>`, `</script\t>`, … — see features/lab/srcdoc.
+  const safeCss = escapeClosingStyleTag(buffers.css);
+  const safeJs = escapeClosingScriptTag(buffers.js);
 
   return `<!doctype html><html><head><meta charset='utf-8'/><style>${safeCss}</style><script>
   (function(){
-    const send=(type,payload)=>parent.postMessage({source:'codenova-lab',type,payload},'*');
+    const format=(value)=>{if(typeof value==='string')return value;if(value===undefined)return 'undefined';try{const json=JSON.stringify(value);return json===undefined?String(value):json;}catch{return String(value);}};
+    const send=(type,payload)=>{try{parent.postMessage({source:'codenova-lab',type,payload},'*');}catch{}};
     const oldLog=console.log;const oldWarn=console.warn;const oldError=console.error;
-    console.log=(...args)=>{send('log',args.join(' '));oldLog(...args)};
-    console.warn=(...args)=>{send('warn',args.join(' '));oldWarn(...args)};
-    console.error=(...args)=>{send('error-log',args.join(' '));oldError(...args)};
+    console.log=(...args)=>{try{send('log',args.map(format).join(' '));}catch{}oldLog(...args)};
+    console.warn=(...args)=>{try{send('warn',args.map(format).join(' '));}catch{}oldWarn(...args)};
+    console.error=(...args)=>{try{send('error-log',args.map(format).join(' '));}catch{}oldError(...args)};
     window.onerror=(message,source,lineno,colno)=>{send('runtime-error',String(message)+' ('+lineno+':'+colno+')')};
   })();
   </script></head><body>${buffers.html}<script>${mode === "javascript" ? safeJs : ""}</script></body></html>`;
@@ -104,34 +82,50 @@ const modeLabels: Record<LabMode, string> = {
 
 interface LabWorkspaceProps {
   scope: string;
+  /** Draft owner: `guest` or `user:<id>` — drafts never cross accounts. */
+  ownerKey: string;
   mode: LabMode;
   exercise: { slug: string; title: string; description: string; expectedHint: string; hint?: string; starterCode: string } | null;
   theme: "vs-dark" | "light";
 }
 
 /**
- * Initial buffers for a workspace mount: persisted draft (per scope) when
- * present, otherwise the exercise starter code or the mode default template.
- * Runs as a lazy useState initializer — once per mount. Switching exercise or
- * mode remounts the workspace (keyed), which re-reads the right draft.
+ * Initial buffers for a workspace mount: persisted draft (per owner+scope)
+ * when present, otherwise the exercise starter code or the mode default
+ * template. Runs as a lazy useState initializer — once per mount. Switching
+ * exercise, mode or signed-in owner remounts the workspace (keyed), which
+ * re-reads the right draft.
  */
-function computeInitialBuffers(scope: string, mode: LabMode, exercise: LabWorkspaceProps["exercise"]): CodeBuffers {
+function computeInitialBuffers(
+  ownerKey: string,
+  scope: string,
+  mode: LabMode,
+  exercise: LabWorkspaceProps["exercise"],
+): CodeBuffers {
+  let fallback: CodeBuffers;
   if (exercise) {
     const base = defaultTemplates[mode];
-    const starter: CodeBuffers =
+    fallback =
       mode === "javascript"
         ? { ...base, js: exercise.starterCode }
         : mode === "css"
           ? { ...base, css: exercise.starterCode }
           : { ...base, html: exercise.starterCode };
-    return loadBuffers(scope, starter);
+  } else {
+    fallback = defaultTemplates[mode];
   }
-  return loadBuffers(scope, defaultTemplates[mode]);
+  const storage = browserDraftStorage();
+  return storage ? loadLabDrafts(storage, ownerKey, scope, fallback) : fallback;
 }
 
-function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
-  const [buffers, setBuffers] = useState<CodeBuffers>(() => computeInitialBuffers(scope, mode, exercise));
-  const [previewDoc, setPreviewDoc] = useState(() => buildSrcDoc(mode, defaultTemplates[mode]));
+function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspaceProps) {
+  const [buffers, setBuffers] = useState<CodeBuffers>(() => computeInitialBuffers(ownerKey, scope, mode, exercise));
+  // First paint previews the actual restored/starter buffers, not the mode
+  // template — previously the template flashed for 500ms until the debounced
+  // effect corrected it.
+  const [previewDoc, setPreviewDoc] = useState(() => buildSrcDoc(mode, buffers));
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const initialBuffersRef = useRef(buffers);
   const [iframeKey, setIframeKey] = useState(0);
   const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
   const [consoleLogs, setConsoleLogs] = useState<Array<{ level: "log" | "warn" | "error"; text: string }>>([]);
@@ -146,33 +140,46 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
     setCheckResult("idle");
   };
 
+  // Guest→account draft adoption, once per mount: the initializer already
+  // loaded any guest draft; persist it under the user owner now and clear
+  // the guest keys only if that write succeeded (see draft-storage).
+  useEffect(() => {
+    if (ownerKey === GUEST_DRAFT_OWNER) return;
+    const storage = browserDraftStorage();
+    if (storage) adoptGuestDrafts(storage, ownerKey, scope, initialBuffersRef.current);
+    // Mount-only by design: owner/scope/mode changes remount via `key`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Debounced live preview + autosave (500ms). setState happens inside the
   // timeout callback (async), which is the lint-clean pattern.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setPreviewDoc(buildSrcDoc(mode, buffers));
-      saveBuffers(scope, buffers);
+      const storage = browserDraftStorage();
+      if (storage) saveLabDrafts(storage, ownerKey, scope, buffers);
       setSavedAt(new Date().toLocaleTimeString("fa-IR"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [mode, buffers, scope]);
+  }, [mode, buffers, scope, ownerKey]);
 
-  // Console/runtime telemetry from the sandboxed iframe.
+  // Console/runtime telemetry from the sandboxed iframe. The message must
+  // provably come from *our* preview iframe: checking only the self-declared
+  // `source` string let any other window/frame inject fake console or error
+  // lines. The sandboxed frame has an opaque origin, so `event.source`
+  // identity (not `event.origin`) is the correct check. Payloads are also
+  // type-checked and truncated so preview code cannot flood the panel.
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      const data = event.data;
-      if (!data || data.source !== "codenova-lab") return;
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+      const data = event.data as { source?: unknown; type?: unknown; payload?: unknown } | null;
+      if (!data || typeof data !== "object" || data.source !== "codenova-lab") return;
+      const payload = (typeof data.payload === "string" ? data.payload : String(data.payload ?? "")).slice(0, 2000);
       if (data.type === "runtime-error") {
-        setRuntimeErrors((prev) => [...prev.slice(-20), String(data.payload)]);
-      }
-      if (data.type === "log") {
-        setConsoleLogs((prev) => [...prev.slice(-40), { level: "log", text: String(data.payload) }]);
-      }
-      if (data.type === "warn") {
-        setConsoleLogs((prev) => [...prev.slice(-40), { level: "warn", text: String(data.payload) }]);
-      }
-      if (data.type === "error-log") {
-        setConsoleLogs((prev) => [...prev.slice(-40), { level: "error", text: String(data.payload) }]);
+        setRuntimeErrors((prev) => [...prev.slice(-20), payload]);
+      } else if (data.type === "log" || data.type === "warn" || data.type === "error-log") {
+        const level = data.type === "log" ? "log" : data.type === "warn" ? "warn" : "error";
+        setConsoleLogs((prev) => [...prev.slice(-40), { level, text: payload }]);
       }
     };
     window.addEventListener("message", handler);
@@ -181,7 +188,8 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
 
   const runNow = () => {
     setPreviewDoc(buildSrcDoc(mode, buffers));
-    saveBuffers(scope, buffers);
+    const storage = browserDraftStorage();
+    if (storage) saveLabDrafts(storage, ownerKey, scope, buffers);
     setSavedAt(new Date().toLocaleTimeString("fa-IR"));
     setRuntimeErrors([]);
     setConsoleLogs([]);
@@ -223,7 +231,15 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
 
   const editorProps = {
     theme,
-    options: { minimap: { enabled: false }, fontSize: 13, fontFamily: "var(--font-mono)" },
+    options: {
+      minimap: { enabled: false },
+      fontSize: 13,
+      fontFamily: "var(--font-mono)",
+      // Re-measure on container resize (rotation, window resize, mobile
+      // keyboard open/close) instead of keeping a stale width.
+      automaticLayout: true,
+      scrollBeyondLastLine: false,
+    },
   } as const;
 
   const editorBlock = (label: string, language: "html" | "css" | "javascript", value: string, onChange: (v: string) => void, tall: boolean) => (
@@ -263,7 +279,7 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
               <span>Preview</span>
               <Button size="sm" variant="outline" onClick={runNow}>اجرا</Button>
             </div>
-            <iframe key={iframeKey} title="preview" className="h-[300px] w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
+            <iframe ref={iframeRef} key={iframeKey} title="preview" className="h-[300px] w-full" sandbox="allow-scripts" srcDoc={previewDoc} />
           </div>
 
           <div className="overflow-hidden rounded-xl border border-white/10 bg-surface">
@@ -311,8 +327,8 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
         {savedAt ? <span className="text-xs text-muted-foreground">آخرین ذخیره: {savedAt}</span> : null}
       </div>
 
-      {checkResult === "pass" ? <p className="mt-2 text-sm text-success">بررسی ساده موفق بود ✅</p> : null}
-      {checkResult === "fail" ? <p className="mt-2 text-sm text-error">بررسی ساده رد شد. کد را با راهنما تطبیق بده.</p> : null}
+      {checkResult === "pass" ? <p role="status" className="mt-2 text-sm text-success">بررسی ساده موفق بود ✅</p> : null}
+      {checkResult === "fail" ? <p role="status" className="mt-2 text-sm text-error">بررسی ساده رد شد. کد را با راهنما تطبیق بده.</p> : null}
       {exercise ? <SubmissionHistory key={historyKey} exerciseSlug={exercise.slug} /> : null}
     </>
   );
@@ -320,6 +336,12 @@ function LabWorkspace({ scope, mode, exercise, theme }: LabWorkspaceProps) {
 
 function LabContent() {
   const searchParams = useSearchParams();
+  const { data: session, status } = useSession();
+  // Drafts are owner-scoped (guest vs per-account) — see draft-storage.
+  // While the session is loading we mount as guest and remount once it
+  // resolves, which re-reads the correct owner's buffers.
+  const ownerKey =
+    status === "authenticated" && session?.user?.id ? userDraftOwner(String(session.user.id)) : GUEST_DRAFT_OWNER;
   const exerciseSlug = searchParams.get("exercise");
   const selectedExercise = lessonExercises.find((item) => item.slug === exerciseSlug) ?? null;
   const foundExercise =
@@ -388,10 +410,17 @@ function LabContent() {
           </div>
         ) : null}
 
-        {!invalidExercise && !unsupportedExercise ? (
+        {status === "loading" ? (
+          // Wait for the session before mounting the workspace: mounting as
+          // guest and remounting as the signed-in owner would discard any
+          // keystrokes typed before the first autosave landed.
+          <p className="mt-4 text-sm text-muted-foreground">در حال بارگذاری آزمایشگاه...</p>
+        ) : null}
+        {!invalidExercise && !unsupportedExercise && status !== "loading" ? (
           <LabWorkspace
-            key={`${scope}|${mode}`}
+            key={`${ownerKey}|${scope}|${mode}`}
             scope={scope}
+            ownerKey={ownerKey}
             mode={mode}
             theme={theme}
             exercise={

@@ -18,6 +18,13 @@ export class RegistrationError extends Error {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_PASSWORD_LENGTH = 8;
 const BCRYPT_ROUNDS = 10;
+const MAX_NAME_LENGTH = 100;
+const MAX_EMAIL_LENGTH = 254; // RFC 5321 path limit
+// bcrypt silently truncates its input at 72 bytes. Accepting longer passwords
+// would mean distinct passwords sharing one effective secret, so reject them
+// instead of hashing a truncated surprise.
+const MAX_PASSWORD_BYTES = 72;
+const utf8Encoder = new TextEncoder();
 
 export function validateRegistrationInput(input: unknown): { name: string; email: string; password: string } {
   const body = (input ?? {}) as Record<string, unknown>;
@@ -25,14 +32,17 @@ export function validateRegistrationInput(input: unknown): { name: string; email
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
-  if (name.length < 2) {
-    throw new RegistrationError("invalid", "نام باید حداقل ۲ نویسه باشد.");
+  if (name.length < 2 || name.length > MAX_NAME_LENGTH) {
+    throw new RegistrationError("invalid", `نام باید بین ۲ تا ${MAX_NAME_LENGTH} نویسه باشد.`);
   }
-  if (!EMAIL_RE.test(email)) {
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     throw new RegistrationError("invalid", "ایمیل معتبر نیست.");
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
     throw new RegistrationError("invalid", `رمز عبور باید حداقل ${MIN_PASSWORD_LENGTH} نویسه باشد.`);
+  }
+  if (utf8Encoder.encode(password).byteLength > MAX_PASSWORD_BYTES) {
+    throw new RegistrationError("invalid", "رمز عبور طولانی است؛ حداکثر ۷۲ بایت مجاز است.");
   }
   return { name, email, password };
 }

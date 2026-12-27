@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, CircleHelp, ClipboardList, RotateCcw, Trophy, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { submitQuiz } from "@/features/quiz/actions";
 import { useQuizAttempts, useRecordQuizAttempt } from "@/features/progress/hooks";
 import { QUIZ_PASS_PERCENT } from "@/features/quiz/grading";
+import { answersFingerprint, resolveClientKey, type ClientKeyState } from "@/features/quiz/client-key";
 import type { PublicQuizQuestion, QuizGradingResult, QuizType } from "@/types";
 
 interface QuizPanelProps {
@@ -33,6 +34,9 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
   const [error, setError] = useState<string>("");
   const [isPending, startTransition] = useTransition();
   const recordAttempt = useRecordQuizAttempt();
+  // One idempotency key per answer set: a retry after a lost response must
+  // replay with the same key instead of storing a duplicate attempt.
+  const clientKeyRef = useRef<ClientKeyState | null>(null);
   const attempts = useQuizAttempts(courseSlug, lessonSlug, quizType);
   const lastAttempt = attempts[0] ?? null;
 
@@ -61,11 +65,14 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
       return;
     }
 
+    const keyState = resolveClientKey(clientKeyRef.current, answersFingerprint(answers), makeClientKey);
+    clientKeyRef.current = keyState;
+
     const payload = {
       quizType,
       courseSlug,
       lessonSlug: lessonSlug ?? null,
-      clientKey: makeClientKey(),
+      clientKey: keyState.key,
       answers: questions.map((question) => ({
         questionId: question.id,
         selectedOptionIds: answers[question.id] ?? [],
@@ -134,9 +141,13 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
             {questions.map((question, index) => {
               const selected = answers[question.id] ?? [];
               return (
-                <fieldset key={question.id} className="rounded-lg border border-white/10 bg-surface-elevated/60 p-4">
+                <fieldset
+                  key={question.id}
+                  aria-labelledby={`quiz-prompt-${question.id}`}
+                  className="rounded-lg border border-white/10 bg-surface-elevated/60 p-4"
+                >
                   <legend className="sr-only">سؤال {index + 1}</legend>
-                  <p className="text-sm font-semibold text-foreground">
+                  <p id={`quiz-prompt-${question.id}`} className="text-sm font-semibold text-foreground">
                     <span className="ml-2 text-xs text-muted-foreground">{index + 1}.</span>
                     {question.prompt}
                     {question.type === "multiple" ? (
@@ -146,21 +157,33 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {question.options.map((option) => {
                       const active = selected.includes(option.id);
+                      // Native radio/checkbox inputs (visually hidden but
+                      // focusable) give correct keyboard behaviour — arrow
+                      // keys within a radio group, Space toggling — and
+                      // correct screen-reader semantics for free, which
+                      // role="radio"/"checkbox" buttons did not.
                       return (
-                        <button
+                        <label
                           key={option.id}
-                          type="button"
-                          role={question.type === "multiple" ? "checkbox" : "radio"}
-                          aria-checked={active}
-                          onClick={() => toggleOption(question, option.id)}
-                          className={`rounded-lg border px-3 py-2 text-right text-xs leading-relaxed transition-colors ${
+                          className={`cursor-pointer rounded-lg border px-3 py-2 text-right text-xs leading-relaxed transition-colors ${
                             active
                               ? "border-primary/60 bg-primary/15 text-primary"
                               : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                          }`}
+                          } ${isPending ? "pointer-events-none opacity-60" : ""}`}
                         >
-                          {option.text}
-                        </button>
+                          <input
+                            type={question.type === "multiple" ? "checkbox" : "radio"}
+                            name={`quiz-${quizType}-${courseSlug}-${lessonSlug ?? "course"}-${question.id}`}
+                            value={option.id}
+                            checked={active}
+                            disabled={isPending}
+                            onChange={() => toggleOption(question, option.id)}
+                            className="peer sr-only"
+                          />
+                          <span className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+                            {option.text}
+                          </span>
+                        </label>
                       );
                     })}
                   </div>

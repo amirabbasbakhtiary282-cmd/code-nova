@@ -10,7 +10,10 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn("text-lg font-bold text-foreground", className)} {...props} />;
+  // h2, not h3: card titles are the first headings under each page's h1
+  // across the app (dashboard sections, course/exercise cards, lesson
+  // panels). Rendering h3 skipped a level in the heading outline.
+  return <h2 className={cn("text-lg font-bold text-foreground", className)} {...props} />;
 }
 
 export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

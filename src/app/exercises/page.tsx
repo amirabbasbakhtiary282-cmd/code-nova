@@ -80,7 +80,7 @@ export default function ExercisesPage() {
   }, [courseFilter, statusFilter, difficultyFilter, query, progress.exercises]);
 
   const chip = (active: boolean) =>
-    `rounded-full border px-3 py-1 transition-colors ${
+    `inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 transition-colors ${
       active ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
     }`;
 
@@ -91,11 +91,11 @@ export default function ExercisesPage() {
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-bold">تمرین‌ها</h1>
           <div className="flex flex-wrap gap-2 text-xs">
-            <button onClick={() => setCourseFilter("all")} className={chip(courseFilter === "all")}>
+            <button type="button" aria-pressed={courseFilter === "all"} onClick={() => setCourseFilter("all")} className={chip(courseFilter === "all")}>
               همه دوره‌ها
             </button>
             {coursesWithExercises.map((course) => (
-              <button key={course.slug} onClick={() => setCourseFilter(course.slug)} className={chip(courseFilter === course.slug)}>
+              <button key={course.slug} type="button" aria-pressed={courseFilter === course.slug} onClick={() => setCourseFilter(course.slug)} className={chip(courseFilter === course.slug)}>
                 {course.title}
               </button>
             ))}
@@ -113,15 +113,15 @@ export default function ExercisesPage() {
 
         <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
           <div className="flex gap-2">
-            <button onClick={() => setStatusFilter("all")} className={chip(statusFilter === "all")}>همه</button>
-            <button onClick={() => setStatusFilter("solved")} className={chip(statusFilter === "solved")}>حل‌شده</button>
-            <button onClick={() => setStatusFilter("unsolved")} className={chip(statusFilter === "unsolved")}>حل‌نشده</button>
+            <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className={chip(statusFilter === "all")}>همه</button>
+            <button type="button" aria-pressed={statusFilter === "solved"} onClick={() => setStatusFilter("solved")} className={chip(statusFilter === "solved")}>حل‌شده</button>
+            <button type="button" aria-pressed={statusFilter === "unsolved"} onClick={() => setStatusFilter("unsolved")} className={chip(statusFilter === "unsolved")}>حل‌نشده</button>
           </div>
           <span className="text-muted-foreground">|</span>
           <div className="flex gap-2">
-            <button onClick={() => setDifficultyFilter("all")} className={chip(difficultyFilter === "all")}>همه‌ی سطح‌ها</button>
-            <button onClick={() => setDifficultyFilter("easy")} className={chip(difficultyFilter === "easy")}>تمرین ساده</button>
-            <button onClick={() => setDifficultyFilter("challenge")} className={chip(difficultyFilter === "challenge")}>چالش ترکیبی</button>
+            <button type="button" aria-pressed={difficultyFilter === "all"} onClick={() => setDifficultyFilter("all")} className={chip(difficultyFilter === "all")}>همه‌ی سطح‌ها</button>
+            <button type="button" aria-pressed={difficultyFilter === "easy"} onClick={() => setDifficultyFilter("easy")} className={chip(difficultyFilter === "easy")}>تمرین ساده</button>
+            <button type="button" aria-pressed={difficultyFilter === "challenge"} onClick={() => setDifficultyFilter("challenge")} className={chip(difficultyFilter === "challenge")}>چالش ترکیبی</button>
           </div>
           <span className="text-muted-foreground">{filtered.length} تمرین</span>
         </div>

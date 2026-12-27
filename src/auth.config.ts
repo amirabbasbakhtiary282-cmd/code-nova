@@ -6,6 +6,23 @@ import type { NextAuthConfig } from "next-auth";
  * bcryptjs). The Credentials provider (which needs the DB) is added only
  * in src/auth.ts.
  */
+/**
+ * Whether session cookies must use the `__Secure-` prefix / Secure flag.
+ * One shared derivation for the edge proxy and the Node runtime so the two
+ * can never disagree (a disagreement makes sign-out fail to clear the cookie
+ * issued at sign-in):
+ *  - AUTH_URL set  → follow its scheme (explicit operator intent; keeps the
+ *    plain-HTTP local-dev and preview setups working);
+ *  - AUTH_URL unset in production → secure: a production deployment is
+ *    expected to sit behind TLS, and silently issuing non-Secure session
+ *    cookies there would leak them over any plaintext request.
+ */
+export function isSecureCookiesEnabled(): boolean {
+  const authUrl = (process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "").trim();
+  if (authUrl) return authUrl.startsWith("https://");
+  return process.env.NODE_ENV === "production";
+}
+
 export const authConfig = {
   // The app is designed to run behind a preview/reverse proxy whose public
   // host varies (see forwarded-header handling below), so the standard
@@ -17,7 +34,7 @@ export const authConfig = {
   // headers. Serve the app over HTTPS in production (set AUTH_URL to the
   // public https origin) to get __Secure cookies there, and plain HTTP for
   // local development with working sessions.
-  useSecureCookies: (process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "").startsWith("https://"),
+  useSecureCookies: isSecureCookiesEnabled(),
   pages: {
     signIn: "/login",
   },

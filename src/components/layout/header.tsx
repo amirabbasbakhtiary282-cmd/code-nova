@@ -35,14 +35,15 @@ export function Header() {
       variants={fadeIn}
       initial="hidden"
       animate="visible"
-      className="sticky top-0 z-40 border-b border-white/10 bg-[#050510]/70 backdrop-blur-2xl"
+      className="sticky top-0 z-40 border-b border-white/10 bg-[#050510]/70 backdrop-blur-2xl [padding-top:env(safe-area-inset-top)]"
     >
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="باز کردن منو"
-          className="rounded p-2 text-muted-foreground hover:bg-surface-elevated md:hidden"
+          aria-haspopup="dialog"
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-surface-elevated lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -51,7 +52,9 @@ export function Header() {
           کدنوا
         </Link>
 
-        <nav className="hidden items-center gap-6 md:flex">
+        {/* Full desktop nav only from lg: at md (768px) the links row plus the
+            signed-in user chip and auth buttons overflow the bar. */}
+        <nav aria-label="ناوبری اصلی" className="hidden items-center gap-6 lg:flex">
           {navItems.map((item) => (
             <Link
               key={item.href}
@@ -64,7 +67,7 @@ export function Header() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           {isAuthenticated ? (
             <>
               <span className="max-w-40 truncate text-xs text-muted-foreground" title={session?.user?.email ?? undefined}>
