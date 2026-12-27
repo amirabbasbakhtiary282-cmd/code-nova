@@ -15,12 +15,20 @@
 // Driver selection (first match wins):
 //   1. DB_DRIVER (explicit)
 //   2. DATABASE_URL starting with postgres:// or postgresql://
-//   3. pglite (local fallback)
+//   3. pglite (local fallback) — but NEVER in production: a missing
+//      DATABASE_URL there is a configuration error, not a silent fallback.
 //
-// Safety defaults: schema migration and content seeding run automatically for
-// the embedded engine and outside production; on a real server they are opt-in
-// (DB_AUTO_MIGRATE=true) so that a deploy does not silently alter a managed
-// database — run `npm run db:migrate` (pre-deploy step) instead.
+// TLS is controlled by exactly three variables — DB_SSL, DB_SSL_CA and
+// DB_SSL_REJECT_UNAUTHORIZED. SSL query parameters in DATABASE_URL are read as
+// an intent signal and then stripped before the string reaches `pg`, so a URL
+// can never override the configured SSL object. Certificate verification is ON
+// by default and can only be disabled by explicitly setting
+// DB_SSL_REJECT_UNAUTHORIZED=false.
+//
+// Safety defaults: schema migration runs automatically for the embedded engine
+// and outside production; content seeding runs automatically ONLY for the
+// embedded engine. Normal requests must never trigger a large seed on a real
+// server — run `npm run db:migrate` / `npm run db:seed` as deploy steps.
 import fs from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
@@ -44,6 +52,24 @@ export class DbConfigError extends Error {
 }
 
 const MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle-pg");
+const DEFAULT_POOL_MAX = 5;
+const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
+
+/**
+ * Query-string keys that `pg` interprets as TLS configuration. They are removed
+ * from the connection string before it is handed to the driver, otherwise
+ * `pg-connection-string` would overwrite the SSL object built from DB_SSL*.
+ */
+const SSL_QUERY_PARAMS = new Set([
+  "ssl",
+  "sslmode",
+  "sslcert",
+  "sslkey",
+  "sslrootcert",
+  "sslcrl",
+  "sslnegotiation",
+  "uselibpqcompat",
+]);
 
 type DbTarget = {
   driver: DbDriver;
@@ -71,25 +97,50 @@ const globalForPg = globalThis as typeof globalThis & {
   __codenovaPgConnecting?: Promise<PgRuntime>;
 };
 
-export function resolveDbDriver(): DbDriver {
-  const explicit = process.env.DB_DRIVER?.trim().toLowerCase();
-  if (explicit && explicit !== "auto") {
-    if (explicit === "postgres" || explicit === "postgresql" || explicit === "pg") return "postgres";
-    if (explicit === "pglite") return "pglite";
-    if (explicit === "sqlite") return "sqlite";
-    throw new DbConfigError(
-      `DB_DRIVER="${process.env.DB_DRIVER}" is not supported. Use postgres | pglite | sqlite.`,
-    );
+function queryParam(connectionString: string, name: string): string | undefined {
+  const qIndex = connectionString.indexOf("?");
+  if (qIndex < 0) return undefined;
+  for (const pair of connectionString.slice(qIndex + 1).split("&")) {
+    const separator = pair.indexOf("=");
+    const rawKey = separator === -1 ? pair : pair.slice(0, separator);
+    const rawValue = separator === -1 ? "" : pair.slice(separator + 1);
+    if (rawKey.trim().toLowerCase() !== name) continue;
+    try {
+      return decodeURIComponent(rawValue).trim();
+    } catch {
+      return rawValue.trim();
+    }
   }
+  return undefined;
+}
 
-  const url = process.env.DATABASE_URL?.trim() ?? "";
-  if (!url) return "pglite";
-  if (/^postgres(ql)?:\/\//i.test(url)) return "postgres";
-  throw new DbConfigError(
-    "DATABASE_URL must be a PostgreSQL connection string (postgresql://…). " +
-      "MySQL/MariaDB URLs are no longer supported by the live driver — set DATABASE_URL to the " +
-      "PostgreSQL instance or unset it to run the embedded engine.",
-  );
+function isSslQueryParam(pair: string): boolean {
+  const separator = pair.indexOf("=");
+  const rawKey = separator === -1 ? pair : pair.slice(0, separator);
+  let key = rawKey;
+  try {
+    key = decodeURIComponent(rawKey);
+  } catch {
+    // keep the raw key
+  }
+  return SSL_QUERY_PARAMS.has(key.trim().toLowerCase());
+}
+
+/**
+ * Removes TLS-related query parameters (sslmode, ssl, sslrootcert, …) while
+ * preserving every other parameter and the exact formatting of the rest of the
+ * string. Exported for tests: this is the guarantee that a URL cannot override
+ * the SSL object.
+ */
+export function stripSslParams(connectionString: string): string {
+  const qIndex = connectionString.indexOf("?");
+  if (qIndex < 0) return connectionString;
+  const head = connectionString.slice(0, qIndex);
+  const kept = connectionString
+    .slice(qIndex + 1)
+    .split("&")
+    .filter((pair) => pair.length > 0 && !isSslQueryParam(pair));
+  return kept.length > 0 ? `${head}?${kept.join("&")}` : head;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number, max: number): number {
@@ -98,44 +149,69 @@ function parsePositiveInt(raw: string | undefined, fallback: number, max: number
   return Math.min(parsed, max);
 }
 
-function sslIsRequested(connectionString: string): boolean {
-  const explicit = (process.env.DB_SSL ?? "").trim().toLowerCase();
-  if (explicit === "true" || explicit === "1" || explicit === "require") return true;
-  if (explicit === "false" || explicit === "0" || explicit === "disable") return false;
-  try {
-    const mode = new URL(connectionString).searchParams.get("sslmode");
-    return mode ? mode !== "disable" : false;
-  } catch {
-    return false;
-  }
+/** DB_SSL accepts 1/true/yes/require/on and 0/false/no/disable/off. */
+function envSslEnabled(): boolean | undefined {
+  const raw = (process.env.DB_SSL ?? "").trim().toLowerCase();
+  if (!raw) return undefined;
+  if (["1", "true", "yes", "on", "require"].includes(raw)) return true;
+  if (["0", "false", "no", "off", "disable"].includes(raw)) return false;
+  throw new DbConfigError(`DB_SSL="${process.env.DB_SSL}" is not recognised. Use true/false (or require/disable).`);
 }
 
-function buildPoolConfig(connectionString: string): PoolConfig {
+/**
+ * Whether certificate verification is enabled. Verification is the default:
+ * only the literal string "false" disables it — never a URL parameter, never a
+ * missing CA file, never a fallback.
+ */
+export function sslVerificationEnabled(): boolean {
+  return (process.env.DB_SSL_REJECT_UNAUTHORIZED ?? "").trim().toLowerCase() !== "false";
+}
+
+/**
+ * Builds the `pg` pool configuration for a connection string.
+ *
+ * Rules (covered by tests/db-ssl-config.test.ts):
+ *  - the connection string is passed WITHOUT ssl/sslmode-style parameters;
+ *  - `sslmode` in the URL can only *request* TLS, it can never disable
+ *    verification nor replace the SSL object built here;
+ *  - an explicit DB_SSL wins over the URL;
+ *  - DB_SSL_CA pins the provider CA and keeps verification on;
+ *  - verification is only disabled by DB_SSL_REJECT_UNAUTHORIZED=false.
+ */
+export function buildPoolConfig(connectionString: string): PoolConfig {
+  const urlSslMode = queryParam(connectionString, "sslmode")?.toLowerCase();
+  const explicitSsl = envSslEnabled();
+  const sslEnabled = explicitSsl ?? (urlSslMode !== undefined && urlSslMode !== "disable");
+  const rejectUnauthorized = sslVerificationEnabled();
+  const ca = process.env.DB_SSL_CA?.trim();
+
   const config: PoolConfig = {
-    connectionString,
-    max: parsePositiveInt(process.env.DB_POOL_MAX, 10, 50),
+    // Never let pg-connection-string re-derive TLS from the URL.
+    connectionString: stripSslParams(connectionString),
+    max: parsePositiveInt(process.env.DB_POOL_MAX, DEFAULT_POOL_MAX, 50),
     // Fail fast instead of hanging a health probe / server action forever.
-    connectionTimeoutMillis: parsePositiveInt(process.env.DB_CONNECT_TIMEOUT_MS, 10_000, 60_000),
+    connectionTimeoutMillis: parsePositiveInt(
+      process.env.DB_CONNECT_TIMEOUT_MS,
+      DEFAULT_CONNECT_TIMEOUT_MS,
+      60_000,
+    ),
     idleTimeoutMillis: 30_000,
     application_name: "codenova",
   };
 
-  const ca = process.env.DB_SSL_CA?.trim();
-  if (ca) {
-    // Full verification against a private CA (Aiven `ca.pem`). The CA is a
-    // public certificate, but it is still supplied through the environment —
-    // never committed.
-    config.ssl = {
-      ca,
-      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
-    };
-  } else if (sslIsRequested(connectionString)) {
-    // Managed Postgres usually requires TLS with a certificate the node CA
-    // store does not know (Aiven, Supabase pooler). Prefer DB_SSL_CA when
-    // available; otherwise encrypt without verification.
-    config.ssl = { rejectUnauthorized: false };
+  if (!sslEnabled) {
+    if (ca) {
+      throw new DbConfigError(
+        "DB_SSL_CA is set but TLS is disabled (DB_SSL=false). Remove DB_SSL_CA or enable TLS.",
+      );
+    }
+    config.ssl = false;
+    return config;
   }
 
+  // A managed provider CA (Aiven ams ca.pem) pins the chain. Without a CA the
+  // public root store is used; verification stays on in both cases.
+  config.ssl = ca ? { ca, rejectUnauthorized } : { rejectUnauthorized };
   return config;
 }
 
@@ -151,13 +227,15 @@ function describePostgresTarget(connectionString: string): DbTarget {
   } catch {
     // Unparseable URLs are reported without details on purpose.
   }
+  const sslMode = queryParam(connectionString, "sslmode")?.toLowerCase();
+  const ssl = envSslEnabled() ?? (sslMode !== undefined && sslMode !== "disable");
   return {
     driver: "postgres",
     description: `postgresql://${host}:${port}/${database}`,
     host,
     port,
     database,
-    ssl: sslIsRequested(connectionString),
+    ssl,
   };
 }
 
@@ -169,6 +247,38 @@ function pgliteDataDir(): string {
 
 function isMemoryDataDir(dataDir: string): boolean {
   return dataDir === ":memory:" || dataDir === "memory:" || dataDir === "memory";
+}
+
+export function resolveDbDriver(): DbDriver {
+  const explicit = process.env.DB_DRIVER?.trim().toLowerCase();
+  if (explicit && explicit !== "auto") {
+    if (explicit === "postgres" || explicit === "postgresql" || explicit === "pg") return "postgres";
+    if (explicit === "pglite") return "pglite";
+    if (explicit === "sqlite") return "sqlite";
+    throw new DbConfigError(
+      `DB_DRIVER="${process.env.DB_DRIVER}" is not supported. Use postgres | pglite | sqlite.`,
+    );
+  }
+
+  const url = process.env.DATABASE_URL?.trim() ?? "";
+  if (!url) {
+    // Production must never end up on a throwaway embedded database that would
+    // silently lose every write on restart.
+    if (process.env.NODE_ENV === "production") {
+      throw new DbConfigError(
+        "DATABASE_URL is required in production. The embedded PGlite engine is a local-only " +
+          "fallback and is not selected automatically here. Set DATABASE_URL to the PostgreSQL " +
+          "instance (Aiven), or pass DB_DRIVER=pglite explicitly to opt in.",
+      );
+    }
+    return "pglite";
+  }
+  if (/^postgres(ql)?:\/\//i.test(url)) return "postgres";
+  throw new DbConfigError(
+    "DATABASE_URL must be a PostgreSQL connection string (postgresql://…). " +
+      "MySQL/MariaDB URLs are no longer supported by the live driver — set DATABASE_URL to the " +
+      "PostgreSQL instance or unset it to run the embedded engine.",
+  );
 }
 
 async function createPgliteRuntime(): Promise<PgRuntime> {
@@ -221,6 +331,10 @@ async function createPostgresRuntime(): Promise<PgRuntime> {
   };
 }
 
+/**
+ * Connects without migrating or seeding. Used by `getPgDb` (which then decides
+ * what to prepare) and by the read-only health probe, which must never write.
+ */
 async function connect(): Promise<PgRuntime> {
   if (globalForPg.__codenovaPgRuntime) return globalForPg.__codenovaPgRuntime;
   if (globalForPg.__codenovaPgConnecting) return globalForPg.__codenovaPgConnecting;
@@ -264,8 +378,17 @@ export function shouldAutoMigrate(driver: DbDriver): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
-export function shouldAutoSeed(): boolean {
-  return envFlag("DB_AUTO_SEED") ?? true;
+/**
+ * Content seeding is a migrate-time operation, not a request-time side effect.
+ * Only the embedded engine seeds itself (unchanged local development
+ * behaviour); a real PostgreSQL database must be seeded explicitly with
+ * `npm run db:seed`, so an ordinary HTTP request can never start a large
+ * upsert of 10 courses / 82 lessons / 164 exercises.
+ */
+export function shouldAutoSeed(driver: DbDriver): boolean {
+  const flag = envFlag("DB_AUTO_SEED");
+  if (flag !== undefined) return flag;
+  return driver === "pglite";
 }
 
 /** Applies every pending Drizzle migration from ./drizzle-pg. Idempotent. */
@@ -298,7 +421,7 @@ async function prepareRuntime(): Promise<PgRuntime> {
   if (!runtime.migrated && shouldAutoMigrate(runtime.driver)) {
     await migratePgDatabase(runtime);
   }
-  if (!runtime.seeded && shouldAutoSeed()) {
+  if (!runtime.seeded && shouldAutoSeed(runtime.driver)) {
     await seedPgDatabase(runtime);
   }
   return runtime;
@@ -335,52 +458,71 @@ export function getPgTarget(): DbTarget {
   }
 }
 
-export interface DbHealthReport {
+export interface DbProbe {
   driver: DbDriver;
+  /** Credential-free target description. CLI/diagnostics ONLY — never public. */
   target: string;
   reachable: boolean;
-  latencyMs?: number;
+  /** True once at least one Drizzle migration is recorded. */
+  schemaReady: boolean;
+  latencyMs: number;
   migrationsApplied?: number;
   courses?: number;
-  seeded?: boolean;
+  /** Raw driver error. Server-side diagnostics ONLY — never public. */
   error?: string;
 }
 
-/** Round-trip probe used by /api/health. Never throws, never leaks credentials. */
-export async function checkDbHealth(): Promise<DbHealthReport> {
+function rowsOf<T>(result: unknown): T[] {
+  const rows = (result as { rows?: unknown })?.rows;
+  return Array.isArray(rows) ? (rows as T[]) : [];
+}
+
+/**
+ * Read-only connectivity probe. It opens (or reuses) a connection and runs
+ * SELECTs only — it never migrates, never seeds and never writes. This is what
+ * /api/health and `npm run db:status` use.
+ */
+export async function probePgDb(): Promise<DbProbe> {
   const started = Date.now();
   const target = getPgTarget();
-  const report: DbHealthReport = {
+  const probe: DbProbe = {
     driver: target.driver,
     target: target.description,
     reachable: false,
+    schemaReady: false,
+    latencyMs: 0,
   };
 
   try {
-    const db = await getPgDb();
-    const courseRows = await db.select({ n: sql<number>`count(*)::int` }).from(schema.courses);
-    report.courses = Number(courseRows[0]?.n ?? 0);
+    const runtime = await connect();
+    await runtime.db.execute(sql`select 1 as ok`);
+    probe.reachable = true;
 
     try {
-      const migrationRows = await db.execute<{ count: number }>(
-        sql`select count(*)::int as count from drizzle.__drizzle_migrations`,
+      const rows = rowsOf<{ count: number | string }>(
+        await runtime.db.execute(sql`select count(*)::int as count from drizzle.__drizzle_migrations`),
       );
-      const first = (migrationRows as unknown as { rows?: Array<{ count: number }> }).rows?.[0];
-      if (first) report.migrationsApplied = Number(first.count);
+      const applied = Number(rows[0]?.count ?? 0);
+      probe.migrationsApplied = Number.isFinite(applied) ? applied : 0;
+      probe.schemaReady = (probe.migrationsApplied ?? 0) > 0;
     } catch {
-      // Migration bookkeeping table is optional in the report.
+      // Migration bookkeeping table missing → database reachable but not migrated.
     }
 
-    const runtime = globalForPg.__codenovaPgRuntime;
-    if (runtime) report.seeded = runtime.seeded !== null;
-    report.reachable = true;
-    report.latencyMs = Date.now() - started;
+    try {
+      const rows = rowsOf<{ count: number | string }>(
+        await runtime.db.execute(sql`select count(*)::int as count from courses`),
+      );
+      probe.courses = Number(rows[0]?.count ?? 0);
+    } catch {
+      // Catalog not seeded yet; not a health failure by itself.
+    }
   } catch (error) {
-    report.error = error instanceof Error ? error.message : String(error);
-    report.latencyMs = Date.now() - started;
+    probe.error = error instanceof Error ? error.message : String(error);
   }
 
-  return report;
+  probe.latencyMs = Date.now() - started;
+  return probe;
 }
 
 /** Releases the pool / embedded engine. Used by scripts and tests, not by the app. */

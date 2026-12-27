@@ -53,7 +53,7 @@
 | `npm run build` | موفق؛ صفحات دوره و درس در build تولید شدند |
 | `npm run db:migrate` (PostgreSQL) | موفق روی PostgreSQL درون‌فرآیندی (PGlite): migration `drizzle-pg/0000_init.sql` اعمال و ۱۳ جدول ساخته شد |
 | `npm run qa:db:pg` | موفق: ۱۰ دوره/۸۲ درس/۱۶۴ تمرین، seed دوباره‌اجرا idempotent، ID درس ثابت و ردیف progress کاربر بعد از re-seed باقی ماند |
-| `npm test` | موفق: ۴۹ تست (شامل repository روی PostgreSQL، ساختار migration، import ایمن SQLite→PostgreSQL، و تست رگرسیون درایور قدیمی SQLite) |
+| `npm test` | موفق: ۱۰۵ تست / ۱۶ فایل — هم روی PGlite و هم با `TEST_DATABASE_URL` روی PostgreSQL واقعی (شامل repository، ساختار migration، ایندکس ترکیبی `client_key`، رقابت ثبت‌نام، import ایمن SQLite→PostgreSQL، TLS/درایور، health فقط-خواندنی، گاردهای اسکریپت و تست) |
 | `npx prisma validate` | در sandbox اجرا نشد؛ Prisma برای این فرمان به `binaries.prisma.sh` نیاز دارد و اتصال آن در محیط بسته است. migrationها و schema را برای MySQL نوشته‌ایم، اما این مسیر نیازمند اجرای نهایی در محیط دارای Prisma engine/MySQL است. |
 
 ## باقیمانده

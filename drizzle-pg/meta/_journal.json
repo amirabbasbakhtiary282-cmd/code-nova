@@ -8,6 +8,13 @@
       "when": 1798381330934,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798383325398,
+      "tag": "0001_quiz_attempts_client_key_per_user",
+      "breakpoints": true
     }
   ]
 }

@@ -176,11 +176,15 @@ export const quizAttempts = pgTable(
     // JSON: QuizAnswerResult[] snapshot (selected options, per-question correctness, explanations)
     answers: text("answers").notNull().default("[]"),
     // Idempotency key for guest→account snapshot merges (client-generated).
+    // Unique per (user_id, client_key) — see the index below.
     clientKey: text("client_key"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("quiz_attempts_client_key_idx").on(t.clientKey),
+    // Idempotency is per account, not global: two learners may legitimately
+    // use the same client-generated key (offline devices, shared guest keys).
+    // NULL client keys stay distinct rows, exactly like the SQLite driver.
+    uniqueIndex("quiz_attempts_user_client_key_idx").on(t.userId, t.clientKey),
     index("quiz_attempts_user_created_idx").on(t.userId, t.createdAt),
     index("quiz_attempts_user_quiz_idx").on(t.userId, t.quizType, t.courseSlug, t.lessonSlug),
   ],

@@ -461,12 +461,23 @@ const quizRepo: QuizRepository = {
     };
 
     if (values.clientKey) {
+      const clientKey = values.clientKey;
       // Idempotent replay (guest merge / double-submit): keep the first write.
-      await db.insert(schema.quizAttempts).values(values).onConflictDoNothing();
+      // The conflict target is the per-user unique index, and the fallback read
+      // is scoped by userId, so two accounts may share a client-generated key
+      // and one account can never resolve (or see) another account's attempt.
+      await db
+        .insert(schema.quizAttempts)
+        .values(values)
+        .onConflictDoNothing({
+          target: [schema.quizAttempts.userId, schema.quizAttempts.clientKey],
+        });
       const [existing] = await db
         .select()
         .from(schema.quizAttempts)
-        .where(eq(schema.quizAttempts.clientKey, values.clientKey));
+        .where(
+          and(eq(schema.quizAttempts.userId, userId), eq(schema.quizAttempts.clientKey, clientKey)),
+        );
       if (!existing) throw new RepositoryNotFoundError("quiz attempt vanished after idempotent insert");
       return toAttemptRecord(existing);
     }

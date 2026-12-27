@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertSafeTestDatabaseUrl } from "./helpers/test-database";
 
 // Test database selection — must run before any app module reads the env.
 //
@@ -11,8 +12,10 @@ import path from "node:path";
 // Set TEST_DATABASE_URL to run the same suite against a scratch PostgreSQL
 // server (e.g. a CI service container):
 //   TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/codenova_test npm test
-// Never point this at production data.
+// It is asserted below that this is NOT a managed/Aiven host: the suite
+// truncates tables, so it must never see real user data.
 const externalTestDatabase = process.env.TEST_DATABASE_URL?.trim();
+assertSafeTestDatabaseUrl(externalTestDatabase);
 
 if (externalTestDatabase) {
   process.env.DB_DRIVER = "postgres";
