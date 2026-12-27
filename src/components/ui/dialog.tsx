@@ -65,8 +65,8 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
             className={cn(
               // Never taller than the (dynamic) viewport on short landscape
               // phones; content scrolls inside the panel instead of clipping.
-              "max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl",
-              "shadow-[0_20px_80px_-30px_rgba(99,102,241,0.45)]",
+              "max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-foreground",
+              "shadow-[var(--shadow-depth)]",
             )}
             onClick={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }}

@@ -58,6 +58,23 @@ test("registration logs the new user in and opens the dashboard", async ({ page 
   await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");
   await page.getByRole("button", { name: "ساخت حساب و ورود" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "داشبورد یادگیری" })).toBeVisible();
+  // Server-action auth redirects are client navigations. Verify the session
+  // context refreshes too, rather than leaving a guest header until reload.
+  await expect(page.getByRole("button", { name: "خروج" }).first()).toBeVisible();
+  await expect(page.getByText("خوش آمدی، کاربر آزمایشی", { exact: false })).toBeVisible();
+});
+
+test("mobile registration opens the dashboard at the top", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/register");
+  await page.getByLabel("نام", { exact: true }).fill("کاربر موبایل");
+  await page.getByLabel("ایمیل", { exact: true }).fill(uniqueEmail());
+  await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");
+  await page.getByRole("button", { name: "ساخت حساب و ورود" }).click();
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "داشبورد یادگیری" })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("mobile navigation opens, navigates and closes with Escape", async ({ page }) => {

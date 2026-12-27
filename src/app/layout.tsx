@@ -1,24 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
+import { Footer } from "@/components/layout/footer";
+import { Header } from "@/components/layout/header";
 import { ScrollProgress } from "@/components/ui/scroll-progress";
 import "./globals.css";
+import "./design-system.css";
 
 // Fonts are self-hosted from /public/fonts (copied from @fontsource packages
-// by scripts/copy-fonts.mjs and declared with @font-face in globals.css).
-// This keeps builds working in offline/restricted networks where
-// fonts.googleapis.com is unreachable.
-
-/**
- * Explicit viewport: `viewportFit: "cover"` opts into safe-area insets on
- * notched phones (the header/nav consume them), and the theme color matches
- * the dark shell instead of the browser default chrome.
- */
+// by scripts/copy-fonts.mjs), so the product does not depend on a font CDN.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#050510",
+  themeColor: "#080d1a",
 };
 
 export const metadata: Metadata = {
@@ -27,19 +22,26 @@ export const metadata: Metadata = {
     template: "%s | کدنوا",
   },
   description: "پلتفرم تعاملی یادگیری برنامه‌نویسی برای فارسی‌زبانان",
+  icons: { icon: "/images/code-nova-logo.png" },
 };
+
+const themeScript = `(function(){try{var saved=localStorage.getItem('codenova:theme');var theme=saved==='light'||saved==='dark'?saved:(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme='dark';}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fa" dir="rtl">
+    <html lang="fa" dir="rtl" data-theme="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preload" href="/fonts/vazirmatn-arabic-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/vazirmatn-latin-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="bg-background text-foreground antialiased [font-family:var(--font-sans)]">
         <Providers>
+          <a href="#main-content" className="skip-link">پرش به محتوای اصلی</a>
           <ScrollProgress />
-          {children}
+          <Header />
+          <div id="main-content">{children}</div>
+          <Footer />
         </Providers>
       </body>
     </html>

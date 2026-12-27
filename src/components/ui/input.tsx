@@ -16,9 +16,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     const describedBy = [ariaDescribedBy, errorId, helperId].filter(Boolean).join(" ") || undefined;
 
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         {label ? (
-          <label htmlFor={inputId} className="text-sm font-medium text-foreground">
+          <label htmlFor={inputId} className="text-sm font-semibold text-foreground">
             {label}
           </label>
         ) : null}
@@ -28,25 +28,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           id={inputId}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={cn(
-            "h-10 rounded-xl border border-border bg-surface px-3 text-sm text-foreground",
-            "placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
-            error ? "border-error focus:ring-error" : "",
-            className,
-          )}
+          className={cn("field", error ? "border-error focus:border-error" : "", className)}
           {...props}
         />
 
-        {error ? (
-          <p id={errorId} role="alert" className="text-xs text-error">
-            {error}
-          </p>
-        ) : null}
-        {!error && helper ? (
-          <p id={helperId} className="text-xs text-muted-foreground">
-            {helper}
-          </p>
-        ) : null}
+        {error ? <p id={errorId} role="alert" className="text-xs text-error">{error}</p> : null}
+        {!error && helper ? <p id={helperId} className="text-xs leading-relaxed text-muted-foreground">{helper}</p> : null}
       </div>
     );
   },

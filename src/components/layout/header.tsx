@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { fadeIn } from "@/lib/motion";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Brand } from "./brand";
 import { MobileNav } from "./mobile-nav";
+import { ThemeToggle } from "./theme-toggle";
 
 const baseNavItems = [
   { href: "/", label: "خانه" },
@@ -18,11 +20,15 @@ const baseNavItems = [
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const { data: session, status } = useSession();
   const isAuthenticated = status === "authenticated" && Boolean(session?.user);
+  const closeMenu = useCallback(() => setOpen(false), []);
 
   const navItems = useMemo(
-    () => (isAuthenticated ? [...baseNavItems, { href: "/dashboard", label: "داشبورد" }] : baseNavItems),
+    () => (isAuthenticated
+      ? [...baseNavItems, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
+      : baseNavItems),
     [isAuthenticated],
   );
 
@@ -30,73 +36,66 @@ export function Header() {
     void signOut({ callbackUrl: "/" });
   };
 
+  const isActive = (href: string) => href === "/" ? pathname === "/" : pathname.startsWith(href);
+
   return (
-    <motion.header
-      variants={fadeIn}
-      initial="hidden"
-      animate="visible"
-      className="sticky top-0 z-40 border-b border-white/10 bg-[#050510]/70 backdrop-blur-2xl [padding-top:env(safe-area-inset-top)]"
-    >
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="باز کردن منو"
-          aria-haspopup="dialog"
-          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-surface-elevated lg:hidden"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+    <header className="app-header">
+      <div className="header-inner">
+        <Brand />
 
-        <Link href="/" className="text-xl font-extrabold text-foreground">
-          کدنوا
-        </Link>
-
-        {/* Full desktop nav only from lg: at md (768px) the links row plus the
-            signed-in user chip and auth buttons overflow the bar. */}
-        <nav aria-label="ناوبری اصلی" className="hidden items-center gap-6 lg:flex">
+        <nav aria-label="ناوبری اصلی" className="hidden items-center gap-1 lg:flex">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="group relative text-sm text-muted-foreground transition-colors hover:text-foreground"
+              aria-current={isActive(item.href) ? "page" : undefined}
+              data-active={isActive(item.href)}
+              className="nav-link"
             >
               {item.label}
-              <span className="absolute -bottom-1 right-0 h-px w-full origin-right scale-x-0 bg-[linear-gradient(135deg,#8B5CF6,#3B82F6)] transition-transform duration-200 group-hover:scale-x-100" />
             </Link>
           ))}
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
+          <ThemeToggle />
           {isAuthenticated ? (
             <>
-              <span className="max-w-40 truncate text-xs text-muted-foreground" title={session?.user?.email ?? undefined}>
+              <span className="hidden max-w-36 truncate text-xs text-muted-foreground xl:inline" title={session?.user?.email ?? undefined}>
                 {session?.user?.name || session?.user?.email}
               </span>
-              <Link href="/dashboard">
-                <Button variant="ghost" size="sm">داشبورد</Button>
-              </Link>
-              <Button variant="outline" size="sm" onClick={handleSignOut}>خروج</Button>
+              <Button variant="ghost" size="sm" onClick={handleSignOut}>خروج</Button>
             </>
           ) : (
             <>
-              <Link href="/login">
-                <Button variant="ghost" size="sm">ورود</Button>
-              </Link>
-              <Link href="/register">
-                <Button
-                  size="sm"
-                  className="border-0 bg-[linear-gradient(135deg,#10B981,#3B82F6)] text-white shadow-[0_0_30px_-10px_rgba(16,185,129,0.7)] hover:opacity-95"
-                >
-                  شروع رایگان
-                </Button>
-              </Link>
+              <ButtonLink href="/login" variant="ghost" size="sm">ورود</ButtonLink>
+              <ButtonLink href="/register" size="sm">شروع رایگان</ButtonLink>
             </>
           )}
         </div>
 
-        <MobileNav open={open} onClose={() => setOpen(false)} items={navItems} isAuthenticated={isAuthenticated} userName={session?.user?.name ?? null} onSignOut={handleSignOut} />
+        <div className="flex items-center gap-1 lg:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="باز کردن منو"
+            aria-haspopup="dialog"
+            className="icon-button"
+          >
+            <Menu className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+
+        <MobileNav
+          open={open}
+          onClose={closeMenu}
+          items={navItems}
+          isAuthenticated={isAuthenticated}
+          userName={session?.user?.name ?? null}
+          onSignOut={handleSignOut}
+        />
       </div>
-    </motion.header>
+    </header>
   );
 }

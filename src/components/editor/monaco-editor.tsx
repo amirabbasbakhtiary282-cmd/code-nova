@@ -3,39 +3,51 @@
 import dynamic from "next/dynamic";
 
 /**
- * Monaco editor, self-hosted.
- *
- * `@monaco-editor/react`'s default loader fetches Monaco from the jsDelivr
- * CDN at runtime (`https://cdn.jsdelivr.net/npm/monaco-editor@…/min/vs`).
- * The production CSP (`script-src 'self' …` in next.config.ts) blocks that
- * cross-origin script, so the editor never mounted and `.monaco-editor`
- * never appeared in the DOM — this timed out the lab e2e test in every
- * browser and silently broke the homepage demo in production.
- *
- * Fix: configure the loader with the locally bundled `monaco-editor`
- * package. No CDN request, no CSP exception, works offline. The dynamic
- * import keeps Monaco in a lazy chunk that only loads on routes that
- * actually render an editor (lab, homepage demo).
- *
- * Web workers are intentionally not configured: Monaco falls back to the
- * main thread for tokenization/background checks, which is fine for a
- * teaching editor (code execution happens in the sandboxed preview
- * iframe, not in Monaco workers).
+ * Monaco is self-hosted and loaded only when an editor is actually needed.
+ * Explicit workers are important with the App Router bundler: without them
+ * Monaco 0.57 tries to resolve its worker as a bare module URL in the browser.
+ * Each worker is a separate lazy asset; no CDN or runtime package download is
+ * involved, and code execution still happens only in the sandboxed preview.
  */
+function configureMonacoWorkers() {
+  if (typeof self === "undefined") return;
+  self.MonacoEnvironment = {
+    getWorker(_workerId, label) {
+      const options = { type: "module" } as const;
+      switch (label) {
+        case "json":
+          return new Worker(new URL("../../../node_modules/monaco-editor/esm/vs/language/json/json.worker.js", import.meta.url), options);
+        case "css":
+        case "scss":
+        case "less":
+          return new Worker(new URL("../../../node_modules/monaco-editor/esm/vs/language/css/css.worker.js", import.meta.url), options);
+        case "html":
+        case "handlebars":
+        case "razor":
+          return new Worker(new URL("../../../node_modules/monaco-editor/esm/vs/language/html/html.worker.js", import.meta.url), options);
+        case "typescript":
+        case "javascript":
+          return new Worker(new URL("../../../node_modules/monaco-editor/esm/vs/language/typescript/ts.worker.js", import.meta.url), options);
+        default:
+          return new Worker(new URL("../../../node_modules/monaco-editor/esm/vs/editor/editor.worker.js", import.meta.url), options);
+      }
+    },
+  };
+}
+
 const MonacoEditor = dynamic(
   async () => {
     const [{ loader, default: Editor }, monaco] = await Promise.all([
       import("@monaco-editor/react"),
       import("monaco-editor"),
     ]);
+    configureMonacoWorkers();
     loader.config({ monaco });
     return Editor;
   },
   {
     ssr: false,
-    loading: () => (
-      <div className="p-4 text-xs text-muted-foreground">در حال بارگذاری ادیتور...</div>
-    ),
+    loading: () => <div className="p-4 text-xs text-muted-foreground">در حال بارگذاری ادیتور...</div>,
   },
 );
 
