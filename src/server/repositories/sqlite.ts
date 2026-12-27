@@ -24,6 +24,7 @@ import type {
 import type {
   AdminOverviewStats,
   AdminRepository,
+  AdminUserRepository,
   AppRepositories,
   AuditRepository,
   MergedQuizAttemptDTO,
@@ -38,7 +39,7 @@ import type {
   UserRepository,
 } from "./types";
 
-import { RepositoryNotFoundError } from "./errors";
+import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
 
 export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
@@ -75,6 +76,26 @@ const usersRepo: UserRepository = {
   },
 };
 
+/**
+ * The legacy SQLite schema has no account-status column and this driver is
+ * kept only for rollback/import, so admin user management is not offered here.
+ * Failing loudly keeps the panel honest instead of silently ignoring a disable.
+ */
+const adminUsersRepo: AdminUserRepository = {
+  async listUsers() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+  async getUser() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+  async grantOrRevokeRole() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+  async setDisabled() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+};
+
 function toUserRecord(row: schema.UserRow): UserRecord {
   return {
     id: row.id,
@@ -82,6 +103,8 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     email: row.email,
     passwordHash: row.passwordHash,
     createdAt: row.createdAt,
+    // Legacy schema has no account status: every SQLite account is active.
+    disabledAt: null,
   };
 }
 
@@ -747,5 +770,14 @@ const adminRepo: AdminRepository = {
 };
 
 export function createSqliteRepositories(): AppRepositories {
-  return { users: usersRepo, progress: progressRepo, quiz: quizRepo, personal: personalRepo, audit: auditRepo, roles: rolesRepo, admin: adminRepo };
+  return {
+    users: usersRepo,
+    progress: progressRepo,
+    quiz: quizRepo,
+    personal: personalRepo,
+    audit: auditRepo,
+    roles: rolesRepo,
+    admin: adminRepo,
+    adminUsers: adminUsersRepo,
+  };
 }

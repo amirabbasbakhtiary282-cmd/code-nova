@@ -64,6 +64,8 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   createdAt: Date;
+  /** null = active. Set by an admin; a disabled account cannot sign in. */
+  disabledAt: Date | null;
 }
 
 export interface PublicUser {
@@ -191,6 +193,61 @@ export interface AdminRepository {
   getOverviewStats(): Promise<AdminOverviewStats>;
 }
 
+/** Filters accepted by the admin user list. Already validated by the service layer. */
+/** Sort orders the admin list supports. Anything else is rejected before the query. */
+export type AdminUserSort = "newest" | "oldest" | "name" | "email";
+
+export interface AdminUserListQuery {
+  /** Presentation order. Each value maps to a fixed ORDER BY in the repository. */
+  sort: AdminUserSort;
+  /** Matched case-insensitively against name and email; digits also match the id. */
+  search: string;
+  /** A known role name, or null for any role. */
+  role: string | null;
+  /** Inclusive lower bound on the membership date (UTC day start), or null. */
+  joinedFrom: Date | null;
+  /** Exclusive upper bound on the membership date (UTC day end), or null. */
+  joinedTo: Date | null;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminUserRow {
+  id: number;
+  name: string;
+  email: string;
+  roles: string[];
+  createdAt: Date;
+  disabledAt: Date | null;
+}
+
+export interface AdminUserListResult {
+  items: AdminUserRow[];
+  total: number;
+}
+
+/**
+ * Outcome of an admin mutation. A denial is a normal result (it is also
+ * audited), not an exception, so the UI can show a precise message.
+ */
+export type AdminUserMutationResult =
+  | { ok: true; changed: boolean; user: AdminUserRow }
+  | { ok: false; reason: "not_found" | "not_assignable" | "self_action" | "last_active_admin" };
+
+/**
+ * Admin-only user management. Every write is one transaction that also writes
+ * its audit_logs row, and the decision is taken by the pure policy in
+ * src/server/authz/user-management.ts. Callers MUST have already authorized
+ * the actor (see src/server/services/admin-users.ts); the repository trusts
+ * `actorId` only as the audit attribution.
+ */
+export interface AdminUserRepository {
+  listUsers(query: AdminUserListQuery): Promise<AdminUserListResult>;
+  getUser(userId: number): Promise<AdminUserRow | null>;
+  grantOrRevokeRole(input: { actorId: number; targetId: number; role: string; grant: boolean }): Promise<AdminUserMutationResult>;
+  setDisabled(input: { actorId: number; targetId: number; disable: boolean }): Promise<AdminUserMutationResult>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -199,4 +256,5 @@ export interface AppRepositories {
   audit: AuditRepository;
   roles: RoleRepository;
   admin: AdminRepository;
+  adminUsers: AdminUserRepository;
 }

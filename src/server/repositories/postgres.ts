@@ -28,6 +28,7 @@ import type {
   QuizType,
 } from "@/types";
 import { RepositoryNotFoundError } from "./errors";
+import { createPgAdminUserRepository } from "./postgres-admin-users";
 import type {
   AdminOverviewStats,
   AdminRepository,
@@ -55,6 +56,7 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     email: row.email,
     passwordHash: row.passwordHash,
     createdAt: row.createdAt,
+    disabledAt: row.disabledAt ?? null,
   };
 }
 
@@ -812,5 +814,6 @@ export function createPostgresRepositories(): AppRepositories {
     audit: auditRepo,
     roles: rolesRepo,
     admin: adminRepo,
+    adminUsers: createPgAdminUserRepository(),
   };
 }

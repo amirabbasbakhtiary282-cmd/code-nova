@@ -1,0 +1,29 @@
+import { Badge } from "@/components/ui/badge";
+
+const ROLE_LABELS: Record<string, string> = {
+  learner: "زبان‌آموز",
+  mentor: "مربی",
+  admin: "مدیر",
+};
+
+/** Known roles get a Persian label; any other stored code is shown as-is, never hidden. */
+export function RoleBadges({ roles }: { roles: string[] }) {
+  if (roles.length === 0) return <span className="text-xs text-muted-foreground">بدون نقش</span>;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {roles.map((role) => (
+        <Badge key={role} variant={role === "admin" ? "primary" : role === "mentor" ? "info" : "neutral"}>
+          {ROLE_LABELS[role] ?? <span dir="ltr">{role}</span>}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+export function StatusBadge({ disabled }: { disabled: boolean }) {
+  return disabled ? <Badge variant="error">غیرفعال</Badge> : <Badge variant="success">فعال</Badge>;
+}
+
+export function formatJoinDate(date: Date): string {
+  return date.toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" });
+}

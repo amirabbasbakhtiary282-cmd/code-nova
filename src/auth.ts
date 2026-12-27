@@ -1,17 +1,8 @@
-import NextAuth from "next-auth";
+import NextAuth, { type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { headers } from "next/headers";
-import { compare } from "bcryptjs";
 import { authConfig, isSecureCookiesEnabled } from "@/auth.config";
-import { getRepositories } from "@/server/repositories";
-
-/**
- * Valid bcrypt hash (cost 10) compared against when the account does not
- * exist, so a login attempt against an unknown email costs the same bcrypt
- * work as one against a real account. Without it, response timing reveals
- * which emails are registered even though the answer itself is generic.
- */
-const DUMMY_PASSWORD_HASH = "$2b$10$xM3h0tT.ZRxsl.ULJdMYP.SQdvn8ZlCsIUXcrB5Wjhz7DC4043ueK";
+import { authenticateCredentials, isActiveAccount } from "@/server/authz/credentials";
 
 function forwardedPublicOrigin(requestHeaders: Headers): string | undefined {
   const protocol = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
@@ -61,24 +52,30 @@ async function requestAuthConfig(request?: Request) {
         async authorize(credentials) {
           const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : "";
           const password = typeof credentials?.password === "string" ? credentials.password : "";
-          if (!email || !password) return null;
-
-          const user = await getRepositories().users.findByEmail(email);
-          if (!user) {
-            // Timing equalization: burn the same bcrypt compare a real
-            // account would cost, then fail with the same generic null.
-            await compare(password, DUMMY_PASSWORD_HASH).catch(() => false);
-            return null;
-          }
-
-          const passwordOk = await compare(password, user.passwordHash).catch(() => false);
-          if (!passwordOk) return null;
-
-          return { id: String(user.id), name: user.name, email: user.email };
+          // Wrong password, unknown email and disabled account all yield null.
+          const account = await authenticateCredentials(email, password);
+          if (!account) return null;
+          return { id: String(account.id), name: account.name, email: account.email };
         },
       }),
     ],
   };
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth(requestAuthConfig);
+const nextAuth = NextAuth(requestAuthConfig);
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * The application's session reader. Wraps Auth.js `auth()` so that a session
+ * whose account has been disabled (or deleted) resolves to null everywhere:
+ * pages, route handlers, server actions and the admin guard. The JWT cookie
+ * itself cannot be revoked, so this per-request account check is what makes
+ * disabling take effect immediately.
+ */
+export async function auth(): Promise<Session | null> {
+  const session = await nextAuth.auth();
+  const userId = Number(session?.user?.id);
+  if (!session?.user || !(await isActiveAccount(userId))) return null;
+  return session;
+}
