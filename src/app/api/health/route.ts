@@ -1,62 +1,82 @@
-// Operational health probe.
+// Operational health probe — READ ONLY.
 //
-// Reports which database driver is active, where it points (credentials are
-// never included), whether it answers a real query, the migration count and the
-// number of seeded courses. 200 = healthy, 503 = unreachable/misconfigured, so
-// Render/uptime monitors can act on it without parsing the body.
+// 200 = database reachable AND schema migrated, 503 otherwise. It never
+// migrates, never seeds and never writes: a health check must be safe to call
+// every two seconds forever. The public body only carries ok/reachable; host,
+// port, database name and raw driver errors stay in the server log and in
+// `npm run db:status` (local diagnostics).
+import path from "node:path";
 import { NextResponse } from "next/server";
-import { checkDbHealth, resolveDbDriver, type DbHealthReport } from "@/db/pg";
+import { probePgDb, resolveDbDriver, type DbDriver, type DbProbe } from "@/db/pg";
+import { toPublicHealthReport } from "@/server/services/health";
 
 export const dynamic = "force-dynamic";
 
-async function checkLegacySqlite(): Promise<DbHealthReport> {
+/** Legacy SQLite driver: opened read-only, so health cannot create or migrate. */
+async function probeLegacySqlite(): Promise<DbProbe> {
   const started = Date.now();
-  const report: DbHealthReport = {
+  const file = process.env.DB_FILE ?? path.join(process.cwd(), "data", "codenova.db");
+  const probe: DbProbe = {
     driver: "sqlite",
-    target: "sqlite (legacy driver)",
+    target: `sqlite file ${file}`,
     reachable: false,
+    schemaReady: false,
+    latencyMs: 0,
   };
+
   try {
-    // Dynamic import: the native better-sqlite3 binding is only loaded when the
-    // legacy driver is actually selected.
-    const { getDb, getDbFile } = await import("@/db/client");
-    const { courses } = await import("@/db/schema");
-    const { count } = await import("drizzle-orm");
-    const db = getDb();
-    const row = db.select({ n: count() }).from(courses).get();
-    report.target = `sqlite file ${getDbFile()}`;
-    report.courses = row?.n ?? 0;
-    report.reachable = true;
-    report.latencyMs = Date.now() - started;
+    const { default: Database } = await import("better-sqlite3");
+    const handle = new Database(file, { readonly: true, fileMustExist: true });
+    try {
+      const row = handle
+        .prepare("select count(*) as count from sqlite_master where type = 'table' and name = 'courses'")
+        .get() as { count: number } | undefined;
+      handle.prepare("select 1").get();
+      probe.reachable = true;
+      probe.schemaReady = Number(row?.count ?? 0) > 0;
+    } finally {
+      handle.close();
+    }
   } catch (error) {
-    report.error = error instanceof Error ? error.message : String(error);
-    report.latencyMs = Date.now() - started;
+    probe.error = error instanceof Error ? error.message : String(error);
   }
-  return report;
+
+  probe.latencyMs = Date.now() - started;
+  return probe;
 }
 
 export async function GET() {
-  let driver: ReturnType<typeof resolveDbDriver> | "unknown" = "unknown";
-  let db: DbHealthReport;
+  let driver: DbDriver | undefined;
+  let probe: DbProbe;
 
   try {
     driver = resolveDbDriver();
-    db = driver === "sqlite" ? await checkLegacySqlite() : await checkDbHealth();
+    probe = driver === "sqlite" ? await probeLegacySqlite() : await probePgDb();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    db = {
-      driver: driver === "unknown" ? "postgres" : driver,
+    probe = {
+      driver: driver ?? "postgres",
       target: "unresolved",
       reachable: false,
-      error: message,
+      schemaReady: false,
+      latencyMs: 0,
+      error: error instanceof Error ? error.message : String(error),
     };
   }
 
-  const ok = db.reachable;
-  if (!ok) console.error("[health] database check failed:", db.error);
+  const report = toPublicHealthReport(probe);
+  if (!report.ok) {
+    // Diagnostic details stay in the server log — never in the HTTP response.
+    console.error("[health] database check failed", {
+      driver: probe.driver,
+      target: probe.target,
+      reachable: probe.reachable,
+      schemaReady: probe.schemaReady,
+      error: probe.error,
+    });
+  }
 
-  return NextResponse.json(
-    { ok, service: "codenova", driver, db, checkedAt: new Date().toISOString() },
-    { status: ok ? 200 : 503 },
-  );
+  return NextResponse.json(report, {
+    status: report.ok ? 200 : 503,
+    headers: { "cache-control": "no-store" },
+  });
 }

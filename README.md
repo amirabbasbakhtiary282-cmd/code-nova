@@ -21,10 +21,11 @@ npm run dev
 - **PostgreSQL** دیتابیس اصلی است (Drizzle ORM). یک URL برای همه محیط‌ها:
   Aiven، Render، Supabase یا یک سرور محلی.
   ```bash
-  DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
+  DATABASE_URL="postgresql://user:pass@host:5432/db"   # بدون پارامتر sslmode
+  DB_SSL=true DB_SSL_CA="<ca.pem>"                      # TLS فقط با این متغیرها
   npm run db:migrate   # ساخت/به‌روزرسانی ۱۳ جدول (drizzle-pg/)
   npm run db:seed      # درج محتوای دوره/درس/تمرین از src/content (idempotent)
-  npm run db:status    # بررسی اتصال
+  npm run db:status    # بررسی اتصال (read-only)
   ```
 - **بدون هیچ تنظیمی برای توسعه محلی:** اگر `DATABASE_URL` خالی باشد، موتور
   PostgreSQL درون‌فرآیندی (PGlite) با داده در `data/pglite` استفاده می‌شود —
@@ -34,7 +35,11 @@ npm run dev
   Prisma/MySQL در `prisma/` فقط به‌عنوان مرجع (در زمان اجرا استفاده نمی‌شود).
 - لایه داده پشت `src/server/repositories/types.ts` است، پس تغییر درایور هیچ
   تغییری در UI/اکشن‌ها ایجاد نمی‌کند.
-- سلامت دیتابیس: `GET /api/health` (200 سالم / 503 خراب؛ بدون افشای credential).
+- سلامت دیتابیس: `GET /api/health` — read-only، پاسخ حداقلی
+  (`ok`/`reachable`)، 200 سالم / 503 خراب. جزئیات فقط در لاگ سرور و
+  `npm run db:status`.
+- seeding خودکار فقط برای موتور محلی روشن است؛ روی PostgreSQL با
+  `npm run db:seed` انجام می‌شود (`DB_AUTO_SEED` پیش‌فرض `false`).
 - مهاجرت داده قدیمی + مراحل Aiven/Render: `docs/MIGRATION_SQLITE_TO_POSTGRES.md`
   و `docs/DEPLOYMENT.md`.
 

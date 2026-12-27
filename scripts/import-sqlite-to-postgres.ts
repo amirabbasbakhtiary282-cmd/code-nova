@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { sql } from "drizzle-orm";
 import { closePg, getPgDb, migratePgDatabase, seedPgDatabase } from "../src/db/pg";
+import { assertWritableDriver, loadEnv } from "./lib/env";
 import type { AppPgDatabase } from "../src/db/pg-types";
 import * as pg from "../src/db/schema.pg";
 
@@ -279,6 +280,11 @@ export async function runSqliteImport(options: ImportOptions = {}): Promise<Impo
   const skipped: Record<string, number> = Object.fromEntries(USER_TABLES.map((t) => [t, 0]));
   const orphans: string[] = [];
   const notes: string[] = [];
+
+  // Never import into the throwaway embedded engine by accident (a forgotten
+  // DATABASE_URL would otherwise "succeed" against a database that vanishes).
+  loadEnv();
+  assertWritableDriver("import legacy data");
 
   const db = await getPgDb();
   if (!options.skipPrepare) {

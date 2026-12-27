@@ -57,7 +57,7 @@ describe("postgres schema", () => {
       "enrollments_user_course_idx",
       "lesson_progress_user_lesson_idx",
       "submissions_user_exercise_idx",
-      "quiz_attempts_client_key_idx",
+      "quiz_attempts_user_client_key_idx",
       "lesson_notes_user_lesson_idx",
       "lesson_bookmarks_user_lesson_kind_idx",
       "submission_history_user_exercise_idx",
@@ -145,6 +145,17 @@ describe("postgres schema", () => {
     const rows = await query<{ count: number }>(
       sql`select count(*)::int as count from drizzle.__drizzle_migrations`,
     );
-    expect(rows[0].count).toBeGreaterThanOrEqual(1);
+    // 0000_init + 0001_quiz_attempts_client_key_per_user
+    expect(rows[0].count).toBeGreaterThanOrEqual(2);
+  });
+
+  it("dropped the legacy global client_key index", async () => {
+    const rows = await query<{ indexname: string }>(sql`
+      select indexname from pg_indexes
+      where schemaname = 'public' and tablename = 'quiz_attempts' order by indexname
+    `);
+    const names = rows.map((row) => row.indexname);
+    expect(names).not.toContain("quiz_attempts_client_key_idx");
+    expect(names).toContain("quiz_attempts_user_client_key_idx");
   });
 });

@@ -21,7 +21,8 @@ cp data/codenova.db "backup/codenova-$(date +%Y%m%d-%H%M%S).db"
 sqlite3 data/codenova.db ".backup 'backup/codenova-snapshot.db'"   # اگر sqlite3 نصب است
 ```
 
-اگر فایل `-wal`/`-shm` وجود دارد همان‌ها هم کپی شوند. اسکریپت import فایل را
+اگر فایل `-wal`/`-shm` وجود دارد همان‌ها هم کپی شوند. (توجه: در این جریان
+هیچ import ای اجرا نشده است.) اسکریپت import فایل را
 **read-only** باز می‌کند و هیچ تغییری روی آن نمی‌دهد، اما نسخه پشتیبان در هر
 حال الزامی است.
 
@@ -72,8 +73,8 @@ npm run db:import -- --apply --mode=merge
 
 ```bash
 npm run db:import -- --verify           # مقایسه دوباره
-npm run db:status                       # اتصال و migration
-curl -s http://localhost:3000/api/health | jq   # ok=true, courses=10
+npm run db:status                       # read-only: reachable / schema migrated / courses
+curl -s http://localhost:3000/api/health | jq   # {"ok":true,"reachable":true,...}
 ```
 
 چک‌لیست دستی (با یک حساب واقعی که قبلاً در SQLite وجود داشت):
@@ -89,10 +90,14 @@ curl -s http://localhost:3000/api/health | jq   # ok=true, courses=10
 
 ```bash
 # مقصد واقعی
-DATABASE_URL="postgresql://…"      # Aiven / Render / Supabase
+DATABASE_URL="postgresql://…"      # Aiven (ams)
 DB_DRIVER="postgres"
-DB_AUTO_MIGRATE="false"            # migration در pre-deploy انجام می‌شود
-DB_AUTO_SEED="true"                # فقط محتوا؛ کاربران را لمس نمی‌کند
+DB_AUTO_MIGRATE="false"            # migration دستی/استقرار انجام می‌شود
+DB_AUTO_SEED="false"               # seed فقط با `npm run db:seed`
+DB_SSL="true"                      # Aiven TLS
+DB_SSL_CA="<ca.pem>"               # پین کردن CA
+DB_SSL_REJECT_UNAUTHORIZED="true"  # اعتبارسنجی روشن
+DB_POOL_MAX="5"
 ```
 
 سپس سرویس را ری‌استارت کنید و `/api/health` را ببینید.

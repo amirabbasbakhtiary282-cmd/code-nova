@@ -85,9 +85,9 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 | `DB_DRIVER` | `auto` \| `postgres` \| `pglite` \| `sqlite` | `auto` |
 | `DB_PGLITE_DIR` | مسیر داده موتور درون‌فرآیندی | `./data/pglite` |
 | `DB_AUTO_MIGRATE` | اجرای migration در استارتاپ | pglite: true، postgres: `NODE_ENV!=="production"` |
-| `DB_AUTO_SEED` | seed محتوا در استارتاپ | `true` |
-| `DB_POOL_MAX` / `DB_CONNECT_TIMEOUT_MS` | تنظیم pool | `10` / `10000` |
-| `DB_SSL`, `DB_SSL_CA`, `DB_SSL_REJECT_UNAUTHORIZED` | TLS (Aiven/Supabase) | از URL یا `sslmode` |
+| `DB_AUTO_SEED` | seed محتوا در استارتاپ | pglite: `true`، **postgres: `false`** |
+| `DB_POOL_MAX` / `DB_CONNECT_TIMEOUT_MS` | تنظیم pool | **`5`** / `10000` |
+| `DB_SSL` / `DB_SSL_CA` / `DB_SSL_REJECT_UNAUTHORIZED` | TLS — تنها راه کنترل TLS | TLS خاموش / — / `true` (اعتبارسنجی روشن) |
 | `DB_FILE` | فایل SQLite (قدیمی/منبع import) | `./data/codenova.db` |
 | `PRISMA_DATABASE_URL` | فقط Prisma CLI (MySQL مرجع) | — |
 | `AUTH_SECRET` | امضای JWT نشست (الزامی) | — |
@@ -102,7 +102,20 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 3. در غیر این صورت → `pglite` (dev محلی بدون سرور، بدون هیچ تنظیمی).
 
 اگر `DATABASE_URL` ست باشد ولی PostgreSQL نباشد (مثلاً `mysql://`)، برنامه با
-پیام صریح **خطا می‌دهد** و بی‌صدا روی دیتابیس موقت نمی‌افتد.
+پیام صریح **خطا می‌دهد** و بی‌صدا روی دیتابیس موقت نمی‌افتد. در **production**
+نبودِ `DATABASE_URL` هم خطاست (fallback خودکار به PGlite ممنوع؛ فقط با
+`DB_DRIVER=pglite` صریح).
+
+### TLS
+
+- پارامترهای SSL در `DATABASE_URL` (`sslmode`, `sslrootcert`, `ssl`, …) قبل از
+  رسیدن به درایور **حذف** می‌شوند و نمی‌توانند تنظیمات TLS را override کنند.
+- `DB_SSL=true` (یا `require`) → TLS روشن؛ `DB_SSL=false` صریح بر `sslmode` URL
+  اولویت دارد.
+- `DB_SSL_CA` → پین کردن CA ارائه‌دهنده (Aiven `ca.pem`).
+- اعتبارسنجی گواهی پیش‌فرض **روشن** است؛ تنها مقدار دقیق
+  `DB_SSL_REJECT_UNAUTHORIZED=false` آن را خاموش می‌کند (هیچ fallback خودکاری
+  وجود ندارد).
 
 ## migration و seed
 
@@ -114,38 +127,41 @@ npm run db:status     # گزارش اتصال/تعداد migration/تعداد د
 ```
 
 - migrationها در `drizzle-pg/` و ردیابی آن‌ها در `drizzle.__drizzle_migrations`
-  است.
-- روی **سرور واقعی**، `DB_AUTO_MIGRATE` پیش‌فرض خاموش است؛ در Render از
-  pre-deploy command `npm run db:migrate` استفاده کنید (docs/DEPLOYMENT.md).
+  است: `0000_init` (۱۳ جدول) و `0001_quiz_attempts_client_key_per_user`
+  (یکتایی `client_key` از حالت global به ترکیب `(user_id, client_key)` تغییر کرد).
+- migrationهای اعمال‌شده ویرایش نمی‌شوند؛ تغییر جدید = فایل جدید در `drizzle-pg/`.
+- روی **سرور واقعی**، هم `DB_AUTO_MIGRATE` و هم `DB_AUTO_SEED` پیش‌فرض خاموش‌اند؛
+  migration و seed مرحله استقرار است (`npm run db:migrate` / `db:seed`) — در
+  Render Free دستی، طبق docs/DEPLOYMENT.md. یک درخواست HTTP عادی هرگز seed
+  نمی‌کند.
 - PGlite محلی به‌طور خودکار migrate و seed می‌شود (همان رفتار قبلی SQLite).
+- `db:migrate` / `db:seed` اگر درایور به‌طور غیرصریح روی PGlite بیفتد **خطا
+  می‌دهند**؛ `.env` هم بدون override کردن متغیرهای محیط خوانده می‌شود.
 
 ## سلامت (Health)
 
-`GET /api/health` → `200` وقتی دیتابیس پاسخ می‌دهد، `503` در غیر این صورت:
+`GET /api/health` یک probe **فقط-خواندنی** است: نه migrate می‌کند، نه seed، نه
+هیچ نوشتنی. `200` وقتی دیتابیس در دسترس **و** schema مهاجرت‌شده باشد، در غیر این
+صورت `503`. بدنه عمومی حداقلی است و هیچ host/port/نام دیتابیس/متن خطا ندارد:
 
 ```json
 {
   "ok": true,
   "service": "codenova",
-  "driver": "postgres",
-  "db": {
-    "driver": "postgres",
-    "target": "postgresql://db-host:5432/codenova",
-    "reachable": true,
-    "latencyMs": 4,
-    "migrationsApplied": 1,
-    "courses": 10,
-    "seeded": true
-  },
+  "reachable": true,
+  "latencyMs": 4,
   "checkedAt": "2026-12-27T14:26:53.410Z"
 }
 ```
 
-`target` هرگز نام کاربری/رمز ندارد.
+جزئیات تشخیصی (target، تعداد migration، تعداد دوره، متن خطا) فقط در لاگ سرور و
+در خروجی محلی `npm run db:status` دیده می‌شود.
 
 ## تست
 
 - پیش‌فرض: موتور PostgreSQL درون‌فرآیندی (PGlite) با migrationهای واقعی.
+- اگر `TEST_DATABASE_URL` روی دامنه‌های Aiven (`aivencloud.com` / `aiven.io`)
+  باشد، مجموعه تست **اجرا نمی‌شود** (تست‌ها جدول‌ها را truncate می‌کنند).
 - برای اجرا روی سرور واقعی (CI service container):
   `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/codenova_test npm test`
   — این URL باید یک دیتابیس **دورریختنی** باشد.
