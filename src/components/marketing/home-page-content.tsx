@@ -1,20 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { BookOpen, Clock3, Code2, Rocket, Sparkles, Target, Workflow } from "lucide-react";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { GlowButton } from "@/components/ui/glow-button";
 import { Reveal } from "@/components/ui/reveal";
+// Self-hosted Monaco (shared with the lab) — see
+// components/editor/monaco-editor.tsx for why the CDN loader had to go.
+import MonacoEditor from "@/components/editor/monaco-editor";
 import { courses } from "@/content/courses/courses";
 import { lessonExercises, lessonsByCourse } from "@/content/courses";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-  loading: () => <div className="p-3 text-xs text-muted-foreground">در حال بارگذاری ادیتور...</div>,
-});
 
 const heroFrames = [
   "<h1 style='color:#8B5CF6'>سلام کدنوا 👋</h1>\n<p>اولین قدم برنامه‌نویسی را بردار.</p>",

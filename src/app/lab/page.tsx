@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
@@ -14,6 +13,10 @@ import { exerciseHrefFor, isBrowserRunnerLanguage, lessonExercises } from "@/con
 import { useExerciseProgress } from "@/features/progress/hooks";
 import { recordSubmissionAction } from "@/features/personal/actions";
 import { SubmissionHistory } from "@/components/learning/submission-history";
+// Self-hosted Monaco (local package via loader.config — see
+// components/editor/monaco-editor.tsx). The previous CDN-based loader was
+// blocked by the production CSP and the editor never mounted.
+import MonacoEditor from "@/components/editor/monaco-editor";
 import { simpleCheck, type CodeBuffers, type LabMode } from "@/features/lab/exercise-check";
 import { escapeClosingScriptTag, escapeClosingStyleTag } from "@/features/lab/srcdoc";
 import {
@@ -24,11 +27,6 @@ import {
   saveLabDrafts,
   userDraftOwner,
 } from "@/features/lab/draft-storage";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-  loading: () => <div className="p-4 text-xs text-muted-foreground">در حال بارگذاری ادیتور...</div>,
-});
 
 const defaultTemplates: Record<LabMode, CodeBuffers> = {
   html: {
