@@ -1,4 +1,11 @@
-# Prisma + MySQL — مسیر تولید (Production Path)
+# Prisma + MySQL — مسیر مرجع/قدیمی (Legacy Reference Path)
+
+> **به‌روزرسانی مهم:** دیتابیس زنده و تولیدی این پروژه اکنون **PostgreSQL** است
+> (`src/db/schema.pg.ts` + `drizzle-pg/` + `src/db/pg.ts`). فایل‌های این پوشه
+> برای مراجعه و rollback حفظ شده‌اند، در زمان اجرا استفاده نمی‌شوند و هیچ‌کدام
+> از migrationهای Drizzle/PostgreSQL را تغییر نمی‌دهند.
+> Prisma CLI حالا از متغیر مستقل `PRISMA_DATABASE_URL` می‌خواند تا با
+> `DATABASE_URL` (که اکنون PostgreSQL است) تداخل نکند.
 
 ## چرا این فایل‌ها در sandbox فعال نیستند؟
 
@@ -26,7 +33,7 @@
 
 ```bash
 # 0) پیش‌نیاز: یک سرور MySQL در حال اجرا
-#    DATABASE_URL="mysql://user:pass@localhost:3306/codenova" را در .env بگذارید
+#    PRISMA_DATABASE_URL="mysql://user:pass@localhost:3306/codenova" را در .env بگذارید
 
 # 1) وابستگی‌ها (prisma@7.10.1 پین شده؛ @prisma/client و adapter-mariadb نصب‌اند)
 npm install

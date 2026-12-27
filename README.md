@@ -18,15 +18,25 @@ npm run dev
 اپ روی `http://localhost:3000` اجرا می‌شود.
 
 ### دیتابیس
-- **زنده (dev/preview):** SQLite با `better-sqlite3` + Drizzle ORM.
-  فایل `data/codenova.db` در اولین دسترسی خودکار ساخته، مهاجرت
-  (`drizzle/0000_init.sql`) و از `src/content` seed می‌شود. چیزی برای
-  پیکربندی دستی وجود ندارد.
-- **تولید (MySQL):** اسکیمای کامل Prisma 7 در `prisma/schema.prisma` +
-  پیاده‌سازی مرجع repository در `prisma/reference/` + راهنمای سوئیچ در
-  `prisma/README.md`. لایه داده پشت اینترفیس
-  `src/server/repositories/types.ts` است، پس سوئیچ درایور هیچ تغییری در
-  UI ایجاد نمی‌کند.
+- **PostgreSQL** دیتابیس اصلی است (Drizzle ORM). یک URL برای همه محیط‌ها:
+  Aiven، Render، Supabase یا یک سرور محلی.
+  ```bash
+  DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
+  npm run db:migrate   # ساخت/به‌روزرسانی ۱۳ جدول (drizzle-pg/)
+  npm run db:seed      # درج محتوای دوره/درس/تمرین از src/content (idempotent)
+  npm run db:status    # بررسی اتصال
+  ```
+- **بدون هیچ تنظیمی برای توسعه محلی:** اگر `DATABASE_URL` خالی باشد، موتور
+  PostgreSQL درون‌فرآیندی (PGlite) با داده در `data/pglite` استفاده می‌شود —
+  همان SQL، همان migrationها، بدون نیاز به نصب سرور.
+- **مسیرهای قدیمی که حفظ شده‌اند:** SQLite (`DB_DRIVER=sqlite`، فایل
+  `data/codenova.db` + `drizzle/`) فقط برای rollback و منبع import؛ و
+  Prisma/MySQL در `prisma/` فقط به‌عنوان مرجع (در زمان اجرا استفاده نمی‌شود).
+- لایه داده پشت `src/server/repositories/types.ts` است، پس تغییر درایور هیچ
+  تغییری در UI/اکشن‌ها ایجاد نمی‌کند.
+- سلامت دیتابیس: `GET /api/health` (200 سالم / 503 خراب؛ بدون افشای credential).
+- مهاجرت داده قدیمی + مراحل Aiven/Render: `docs/MIGRATION_SQLITE_TO_POSTGRES.md`
+  و `docs/DEPLOYMENT.md`.
 
 ### احراز هویت
 NextAuth (Auth.js) v5 — Credentials provider با هش `bcryptjs` و session
@@ -62,21 +72,31 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 - `src/components`: UI، layout، learning
 - `src/features/progress`: store کلاینت + hooks + server actions + sync
 - `src/server`: repositories، services (لایه منطق سمت سرور)
-- `src/db`: schema/client/seed زنده (SQLite)
+- `src/db`: اسکیمای PostgreSQL (`schema.pg.ts`)، اتصال/health (`pg.ts`)، seed؛
+  فایل‌های SQLite (`schema.ts`, `client.ts`) به‌عنوان مسیر قدیمی باقی مانده‌اند
+- `drizzle-pg/`: migrationهای PostgreSQL؛ `drizzle/`: migrationهای SQLite (قدیمی)
 - `src/content`: منبع حقیقت دوره‌ها/درس‌ها/تمرین‌ها (type-safe)
-- `prisma/`: مسیر تولید MySQL (schema + مرجع + راهنما)
-- `docs/`: ARCHITECTURE, DATABASE, SECURITY, PRODUCT, ROADMAP
+- `prisma/`: مرجع MySQL (اجرا نمی‌شود؛ فقط برای مراجعه/rollback)
+- `docs/`: ARCHITECTURE, DATABASE, DEPLOYMENT, MIGRATION_SQLITE_TO_POSTGRES, SECURITY, PRODUCT, ROADMAP
 
 ## تست
-دستورهای قابل اجرا در مخزن:
 ```bash
+npm test          # vitest: 49 تست (repository، migration، import، grading، streak، stats)
 npm run typecheck
 npm run lint
 npm run build
+npm run qa:db:pg  # migration + seed روی PostgreSQL درون‌فرآیندی
+npm run qa:content && npm run qa:quizzes
 ```
 
-در حال حاضر تست خودکار Playwright/jsdom یا `npm test` در مخزن تعریف نشده است.
-Route/API smoke test با `curl` و بررسی مرورگر باید جداگانه اجرا شوند؛ نتیجهٔ اجرای هر نوبت را با توجه به محیط ثبت کنید.
+تست‌های دیتابیس به‌طور پیش‌فرض روی موتور PostgreSQL درون‌فرآیندی (PGlite)
+اجرا می‌شوند و **همان** SQL تولید را می‌سنجند. برای اجرا روی سرور واقعی:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/codenova_test npm test
+```
+
+هیچ تستی نباید روی دیتابیس production اجرا شود.
 
 ## هشدار امنیتی
 sandbox iframe برای آموزش و دمو مناسب است، اما برای اجرای کد نامطمئن در

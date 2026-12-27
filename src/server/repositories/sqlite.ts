@@ -1,6 +1,12 @@
-// SQLite implementation of the repository interfaces (live dev/preview DB).
+// LEGACY SQLite implementation of the repository interfaces.
+//
+// Since the PostgreSQL migration this driver is no longer the app default: it
+// is kept for (a) rollback if a deployment must fall back to the old data
+// file, and (b) verifying the one-off SQLite → PostgreSQL import against the
+// original semantics. It is still fully functional — set DB_DRIVER=sqlite.
+//
 // better-sqlite3 is synchronous; methods keep the async contract so the
-// Prisma/MySQL implementation can be dropped in without touching callers.
+// PostgreSQL implementation can be swapped in without touching callers.
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
@@ -28,17 +34,9 @@ import type {
   UserRepository,
 } from "./types";
 
-export class RepositoryNotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "RepositoryNotFoundError";
-  }
-}
+import { RepositoryNotFoundError } from "./errors";
 
-/** Bundlers may duplicate this class across Next.js route chunks. */
-export function isRepositoryNotFoundError(error: unknown): error is RepositoryNotFoundError {
-  return error instanceof Error && error.name === "RepositoryNotFoundError";
-}
+export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
 const MAX_SNAPSHOT_QUIZ_ATTEMPTS = 2000;
 const MAX_SNAPSHOT_NOTES = 500;

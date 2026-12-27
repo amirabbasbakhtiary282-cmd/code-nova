@@ -1,29 +1,62 @@
+// Operational health probe.
+//
+// Reports which database driver is active, where it points (credentials are
+// never included), whether it answers a real query, the migration count and the
+// number of seeded courses. 200 = healthy, 503 = unreachable/misconfigured, so
+// Render/uptime monitors can act on it without parsing the body.
 import { NextResponse } from "next/server";
-import { count } from "drizzle-orm";
-import { getDb, getDbFile } from "@/db/client";
-import { courses } from "@/db/schema";
+import { checkDbHealth, resolveDbDriver, type DbHealthReport } from "@/db/pg";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const report: {
-    ok: boolean;
-    db: { driver: "sqlite"; file: string; reachable: boolean; courses?: number; error?: string };
-  } = {
-    ok: false,
-    db: { driver: "sqlite", file: getDbFile(), reachable: false },
+async function checkLegacySqlite(): Promise<DbHealthReport> {
+  const started = Date.now();
+  const report: DbHealthReport = {
+    driver: "sqlite",
+    target: "sqlite (legacy driver)",
+    reachable: false,
   };
-
   try {
+    // Dynamic import: the native better-sqlite3 binding is only loaded when the
+    // legacy driver is actually selected.
+    const { getDb, getDbFile } = await import("@/db/client");
+    const { courses } = await import("@/db/schema");
+    const { count } = await import("drizzle-orm");
     const db = getDb();
     const row = db.select({ n: count() }).from(courses).get();
-    report.db.reachable = true;
-    report.db.courses = row?.n ?? 0;
-    report.ok = true;
+    report.target = `sqlite file ${getDbFile()}`;
+    report.courses = row?.n ?? 0;
+    report.reachable = true;
+    report.latencyMs = Date.now() - started;
   } catch (error) {
-    report.db.error = error instanceof Error ? error.message : String(error);
-    console.error("[health] database check failed:", error);
+    report.error = error instanceof Error ? error.message : String(error);
+    report.latencyMs = Date.now() - started;
+  }
+  return report;
+}
+
+export async function GET() {
+  let driver: ReturnType<typeof resolveDbDriver> | "unknown" = "unknown";
+  let db: DbHealthReport;
+
+  try {
+    driver = resolveDbDriver();
+    db = driver === "sqlite" ? await checkLegacySqlite() : await checkDbHealth();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    db = {
+      driver: driver === "unknown" ? "postgres" : driver,
+      target: "unresolved",
+      reachable: false,
+      error: message,
+    };
   }
 
-  return NextResponse.json(report, { status: report.ok ? 200 : 503 });
+  const ok = db.reachable;
+  if (!ok) console.error("[health] database check failed:", db.error);
+
+  return NextResponse.json(
+    { ok, service: "codenova", driver, db, checkedAt: new Date().toISOString() },
+    { status: ok ? 200 : 503 },
+  );
 }

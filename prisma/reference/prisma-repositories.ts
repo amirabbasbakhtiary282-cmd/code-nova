@@ -44,7 +44,7 @@ const globalForPrisma = globalThis as typeof globalThis & { __codenovaPrisma?: P
 export function getPrisma(): PrismaClient {
   if (globalForPrisma.__codenovaPrisma) return globalForPrisma.__codenovaPrisma;
 
-  const adapter = new PrismaMariaDb(process.env.DATABASE_URL!);
+  const adapter = new PrismaMariaDb(process.env.PRISMA_DATABASE_URL!);
   const prisma = new PrismaClient({ adapter });
 
   if (process.env.NODE_ENV !== "production") globalForPrisma.__codenovaPrisma = prisma;
