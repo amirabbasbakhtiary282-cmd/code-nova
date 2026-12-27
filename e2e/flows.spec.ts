@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForFormHydration } from "./support/hydration";
 
 /**
  * Critical user flows. Runs in every configured browser project against a
@@ -53,6 +54,7 @@ test("protected routes redirect guests to login", async ({ page }) => {
 
 test("registration logs the new user in and opens the dashboard", async ({ page }) => {
   await page.goto("/register");
+  await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill("کاربر آزمایشی");
   await page.getByLabel("ایمیل", { exact: true }).fill(uniqueEmail());
   await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");
@@ -68,6 +70,7 @@ test("registration logs the new user in and opens the dashboard", async ({ page 
 test("mobile registration opens the dashboard at the top", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/register");
+  await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill("کاربر موبایل");
   await page.getByLabel("ایمیل", { exact: true }).fill(uniqueEmail());
   await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");

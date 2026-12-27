@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForFormHydration } from "./support/hydration";
 
 /**
  * Admin authorization in a real browser against a disposable in-memory
@@ -31,6 +32,7 @@ test("guest hitting the admin API directly gets 401 JSON (not an HTML redirect)"
 
 test("a normal registered user is denied the admin panel and its modules (403)", async ({ page }) => {
   await page.goto("/register");
+  await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill("کاربر عادی");
   await page.getByLabel("ایمیل", { exact: true }).fill(uniqueEmail());
   await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");
@@ -50,6 +52,7 @@ test("a normal registered user is denied the admin panel and its modules (403)",
 
 test("a normal registered user gets 403 JSON from the admin API", async ({ page }) => {
   await page.goto("/register");
+  await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill("کاربر عادی api");
   await page.getByLabel("ایمیل", { exact: true }).fill(uniqueEmail());
   await page.getByLabel("رمز عبور", { exact: true }).fill("e2e-secret-password");

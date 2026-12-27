@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from "./support/e2e-admin";
+import { waitForFormHydration } from "./support/hydration";
 
 // Admin user management in a real browser: guest, normal user and administrator,
 // direct URL and direct API access, role changes with confirmation, the
@@ -17,6 +18,7 @@ async function registerLearner(browser: Browser, label: string) {
   const page = await context.newPage();
   const email = uniqueEmail(label);
   await page.goto("/register");
+  await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill(`زبان‌آموز ${label}`);
   await page.getByLabel("ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(PASSWORD);
@@ -27,6 +29,7 @@ async function registerLearner(browser: Browser, label: string) {
 
 async function signIn(page: Page, email: string, password: string, callbackUrl = "/dashboard") {
   await page.goto(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  await waitForFormHydration(page);
   await page.getByLabel("ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(password);
   await page.getByRole("button", { name: "ورود", exact: true }).click();
