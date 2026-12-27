@@ -1,20 +1,40 @@
 // Repository factory — the single seam where the storage driver is chosen.
-// Today: SQLite (better-sqlite3 + Drizzle), fully live in dev/preview.
-// Production path: Prisma + MySQL — see prisma/schema.prisma and
-// prisma/README.md (reference implementation in prisma/reference/).
-import type { AppRepositories } from "./types";
+//
+//   DB_DRIVER=postgres → ./postgres.ts (node-postgres → Aiven / Render / Supabase)
+//   DB_DRIVER=pglite   → ./postgres.ts (embedded PostgreSQL; local default + tests)
+//   DB_DRIVER=sqlite   → ./sqlite.ts   (legacy driver, kept for rollback/import)
+//
+// With no DB_DRIVER set, a PostgreSQL DATABASE_URL selects postgres, otherwise
+// the embedded engine is used. Nothing above this layer knows the difference:
+// every consumer depends on ./types.ts only.
+import type { DbDriver } from "@/db/pg";
+import { resolveDbDriver } from "@/db/pg";
+import { createPostgresRepositories } from "./postgres";
 import { createSqliteRepositories } from "./sqlite";
+import type { AppRepositories } from "./types";
 
 export * from "./types";
-export { isRepositoryNotFoundError, RepositoryNotFoundError } from "./sqlite";
+export { isRepositoryNotFoundError, RepositoryNotFoundError } from "./errors";
 
 const globalForRepos = globalThis as typeof globalThis & {
   __codenovaRepos?: AppRepositories;
 };
 
+/** Which driver the current process will use (throws on an invalid config). */
+export function getDbDriver(): DbDriver {
+  return resolveDbDriver();
+}
+
 export function getRepositories(): AppRepositories {
   if (!globalForRepos.__codenovaRepos) {
-    globalForRepos.__codenovaRepos = createSqliteRepositories();
+    const driver = resolveDbDriver();
+    globalForRepos.__codenovaRepos =
+      driver === "sqlite" ? createSqliteRepositories() : createPostgresRepositories();
   }
   return globalForRepos.__codenovaRepos;
+}
+
+/** Test-only: drop the cached instance so a new driver/config can be picked up. */
+export function resetRepositoriesForTests(): void {
+  globalForRepos.__codenovaRepos = undefined;
 }

@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // better-sqlite3 is a native module — it must stay external to the
-  // server bundler (Turbopack/webpack) and be required from node_modules.
-  serverExternalPackages: ["better-sqlite3"],
+  // Native / driver packages must stay external to the server bundler
+  // (Turbopack/webpack) and be required from node_modules:
+  //  - pg .................. PostgreSQL pool (node runtime)
+  //  - @electric-sql/pglite  embedded PostgreSQL (WASM) for local dev/tests
+  //  - better-sqlite3 ...... legacy SQLite driver, kept for rollback/import
+  serverExternalPackages: ["pg", "@electric-sql/pglite", "better-sqlite3"],
   // Arena serves the dev preview from a wildcard e2b.app origin; Next blocks
   // those cross-origin dev assets unless the preview hostname is allowed.
   allowedDevOrigins: ["*.e2b.app"],

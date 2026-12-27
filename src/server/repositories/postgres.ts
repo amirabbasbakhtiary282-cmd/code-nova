@@ -1,0 +1,650 @@
+// PostgreSQL implementation of the repository interfaces — the app default.
+//
+// A straight port of ./sqlite.ts with only the dialect differences applied:
+//   - every query is awaited (node-postgres / PGlite are async),
+//   - `lastInsertRowid` → `INSERT … RETURNING`,
+//   - SQLite scalar MAX(a,b) / MIN(a,b) → GREATEST / LEAST (identical results
+//     for the non-null timestamps used here, with COALESCE kept where the
+//     SQLite version relied on NULL propagation).
+//
+// Semantics that MUST NOT change (they are covered by tests/repositories.test.ts):
+//   * earliest completion wins, a completed lesson never downgrades,
+//   * guest→account merges are idempotent and re-graded server-side,
+//   * notes are last-writer-wins by updatedAt,
+//   * every query is scoped by userId.
+import { and, desc, eq, sql } from "drizzle-orm";
+import { getPgDb } from "@/db/pg";
+import type { AppPgDatabase } from "@/db/pg-types";
+import * as schema from "@/db/schema.pg";
+import { localDayISO } from "@/lib/dates";
+import { QUIZ_PASS_PERCENT } from "@/features/quiz/grading";
+import type {
+  BookmarkKind,
+  LessonBookmarkRecord,
+  LessonNoteRecord,
+  QuizAnswerResult,
+  QuizAttemptRecord,
+  QuizType,
+} from "@/types";
+import { RepositoryNotFoundError } from "./errors";
+import type {
+  AppRepositories,
+  AuditRepository,
+  NewQuizAttempt,
+  PersonalRepository,
+  ProgressRepository,
+  ProgressSnapshotDTO,
+  QuizRepository,
+  SubmissionHistoryRecord,
+  UserRecord,
+  UserRepository,
+} from "./types";
+
+const MAX_SNAPSHOT_QUIZ_ATTEMPTS = 2000;
+const MAX_SNAPSHOT_NOTES = 500;
+const MAX_SNAPSHOT_BOOKMARKS = 500;
+
+function toUserRecord(row: schema.UserRow): UserRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.passwordHash,
+    createdAt: row.createdAt,
+  };
+}
+
+function toIso(date: Date | null | undefined): string | undefined {
+  if (!date) return undefined;
+  const ms = date.getTime();
+  return Number.isFinite(ms) ? date.toISOString() : undefined;
+}
+
+function parseAnswers(raw: string | null | undefined): QuizAnswerResult[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as QuizAnswerResult[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function toAttemptRecord(row: schema.QuizAttemptRow): QuizAttemptRecord {
+  const total = row.total > 0 ? row.total : 1;
+  const percent = Math.round((row.score / total) * 100);
+  return {
+    id: row.id,
+    quizType: (row.quizType === "course" ? "course" : "lesson") as QuizType,
+    courseSlug: row.courseSlug,
+    ...(row.lessonSlug ? { lessonSlug: row.lessonSlug } : {}),
+    score: row.score,
+    total: row.total,
+    percent,
+    passed: percent >= QUIZ_PASS_PERCENT,
+    createdAt: row.createdAt.toISOString(),
+    answers: parseAnswers(row.answers),
+  };
+}
+
+async function findLessonIdBySlug(
+  db: AppPgDatabase,
+  courseSlug: string,
+  lessonSlug: string,
+): Promise<{ lessonId: number } | null> {
+  const [course] = await db.select().from(schema.courses).where(eq(schema.courses.slug, courseSlug));
+  if (!course) return null;
+  const [lesson] = await db
+    .select()
+    .from(schema.lessons)
+    .where(and(eq(schema.lessons.courseId, course.id), eq(schema.lessons.slug, lessonSlug)));
+  return lesson ? { lessonId: lesson.id } : null;
+}
+
+const usersRepo: UserRepository = {
+  async createUser(input) {
+    const db = await getPgDb();
+    // User + default role are written atomically: a half-created account must
+    // never be able to log in.
+    const row = await db.transaction(async (tx) => {
+      const txDb = tx as unknown as AppPgDatabase;
+      const [created] = await txDb
+        .insert(schema.users)
+        .values({ name: input.name, email: input.email, passwordHash: input.passwordHash })
+        .returning();
+      if (!created) throw new RepositoryNotFoundError("user vanished after insert");
+      await txDb.insert(schema.userRoles).values({ userId: created.id, role: "learner" });
+      return created;
+    });
+    return toUserRecord(row);
+  },
+
+  async findByEmail(email) {
+    const db = await getPgDb();
+    const [row] = await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email.toLowerCase()));
+    return row ? toUserRecord(row) : null;
+  },
+
+  async findById(id) {
+    const db = await getPgDb();
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, id));
+    return row ? toUserRecord(row) : null;
+  },
+};
+
+const progressRepo: ProgressRepository = {
+  async getSnapshot(userId) {
+    const db = await getPgDb();
+    const lessonRows = await db
+      .select()
+      .from(schema.lessonProgress)
+      .where(eq(schema.lessonProgress.userId, userId));
+    const submissionRows = await db
+      .select()
+      .from(schema.submissions)
+      .where(eq(schema.submissions.userId, userId));
+    const attemptRows = await db
+      .select()
+      .from(schema.quizAttempts)
+      .where(eq(schema.quizAttempts.userId, userId))
+      .orderBy(desc(schema.quizAttempts.createdAt), desc(schema.quizAttempts.id));
+    const noteRows = await db.select().from(schema.lessonNotes).where(eq(schema.lessonNotes.userId, userId));
+    const bookmarkRows = await db
+      .select()
+      .from(schema.lessonBookmarks)
+      .where(eq(schema.lessonBookmarks.userId, userId));
+
+    const snapshot: ProgressSnapshotDTO = { lessons: {}, exercises: {}, learningDays: [] };
+    const days = new Set<string>();
+
+    for (const row of lessonRows) {
+      const completed = row.status === "completed";
+      const updatedAt = toIso(row.updatedAt) ?? toIso(row.completedAt) ?? new Date().toISOString();
+      snapshot.lessons[`${row.courseSlug}:${row.lessonSlug}`] = {
+        courseSlug: row.courseSlug,
+        lessonSlug: row.lessonSlug,
+        completed,
+        status: completed ? "completed" : "in_progress",
+        ...(completed && row.completedAt ? { completedAt: row.completedAt.toISOString() } : {}),
+        updatedAt,
+      };
+      if (completed && row.completedAt) days.add(localDayISO(row.completedAt));
+    }
+
+    for (const row of submissionRows) {
+      if (row.status !== "pass") continue;
+      snapshot.exercises[row.exerciseSlug] = {
+        exerciseSlug: row.exerciseSlug,
+        completed: true,
+        completedAt: row.createdAt.toISOString(),
+      };
+      days.add(localDayISO(row.createdAt));
+    }
+
+    for (const row of attemptRows) {
+      days.add(localDayISO(row.createdAt));
+    }
+
+    snapshot.learningDays = Array.from(days).sort();
+    // Keep clientKey on the wire so a logout/login round-trip stays idempotent.
+    snapshot.quizAttempts = attemptRows.map((row) => ({
+      ...toAttemptRecord(row),
+      ...(row.clientKey ? { clientKey: row.clientKey } : {}),
+    }));
+    snapshot.notes = noteRows.map((row) => ({
+      courseSlug: row.courseSlug,
+      lessonSlug: row.lessonSlug,
+      body: row.body,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+    snapshot.bookmarks = bookmarkRows.map((row) => ({
+      courseSlug: row.courseSlug,
+      lessonSlug: row.lessonSlug,
+      kind: (row.kind === "favorite" ? "favorite" : "bookmark") as BookmarkKind,
+      createdAt: row.createdAt.toISOString(),
+    }));
+    return snapshot;
+  },
+
+  async markLessonStarted(userId, courseSlug, lessonSlug, startedAt) {
+    const db = await getPgDb();
+    const [course] = await db.select().from(schema.courses).where(eq(schema.courses.slug, courseSlug));
+    if (!course) throw new RepositoryNotFoundError(`course not found: ${courseSlug}`);
+    const [lesson] = await db
+      .select()
+      .from(schema.lessons)
+      .where(and(eq(schema.lessons.courseId, course.id), eq(schema.lessons.slug, lessonSlug)));
+    if (!lesson) throw new RepositoryNotFoundError(`lesson not found: ${courseSlug}/${lessonSlug}`);
+
+    const startedAtDate = startedAt === undefined ? new Date() : new Date(startedAt);
+    if (!Number.isFinite(startedAtDate.getTime())) {
+      throw new Error("Invalid lesson start timestamp");
+    }
+
+    // Auto-enroll on first activity in a course (idempotent).
+    await db.insert(schema.enrollments).values({ userId, courseId: course.id }).onConflictDoNothing();
+
+    await db
+      .insert(schema.lessonProgress)
+      .values({ userId, lessonId: lesson.id, courseSlug, lessonSlug, status: "in_progress", updatedAt: startedAtDate })
+      .onConflictDoUpdate({
+        target: [schema.lessonProgress.userId, schema.lessonProgress.lessonId],
+        // Never downgrade a completed lesson back to in_progress, and never
+        // move its last-activity timestamp backwards.
+        set: {
+          updatedAt: sql`GREATEST(${schema.lessonProgress.updatedAt}, excluded.updated_at)`,
+        },
+      });
+  },
+
+  async markLessonComplete(userId, courseSlug, lessonSlug, completedAt) {
+    const db = await getPgDb();
+    const [course] = await db.select().from(schema.courses).where(eq(schema.courses.slug, courseSlug));
+    if (!course) throw new RepositoryNotFoundError(`course not found: ${courseSlug}`);
+    const [lesson] = await db
+      .select()
+      .from(schema.lessons)
+      .where(and(eq(schema.lessons.courseId, course.id), eq(schema.lessons.slug, lessonSlug)));
+    if (!lesson) throw new RepositoryNotFoundError(`lesson not found: ${courseSlug}/${lessonSlug}`);
+
+    // Auto-enroll on first progress in a course (idempotent).
+    await db.insert(schema.enrollments).values({ userId, courseId: course.id }).onConflictDoNothing();
+
+    const completedAtDate = completedAt === undefined ? undefined : new Date(completedAt);
+    if (completedAtDate && !Number.isFinite(completedAtDate.getTime())) {
+      throw new Error("Invalid lesson completion timestamp");
+    }
+
+    await db
+      .insert(schema.lessonProgress)
+      .values({
+        userId,
+        lessonId: lesson.id,
+        courseSlug,
+        lessonSlug,
+        status: "completed",
+        ...(completedAtDate ? { completedAt: completedAtDate } : { completedAt: new Date() }),
+        updatedAt: completedAtDate ?? new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [schema.lessonProgress.userId, schema.lessonProgress.lessonId],
+        set: {
+          status: "completed",
+          // Earliest completion wins; LEAST ignores NULLs, so the first real
+          // completion is kept exactly like the SQLite MIN/COALESCE pair.
+          completedAt: sql`COALESCE(LEAST(${schema.lessonProgress.completedAt}, excluded.completed_at), excluded.completed_at)`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
+  },
+
+  async markExerciseComplete(userId, exerciseSlug, code, completedAt) {
+    const db = await getPgDb();
+    const [exercise] = await db.select().from(schema.exercises).where(eq(schema.exercises.slug, exerciseSlug));
+    if (!exercise) throw new RepositoryNotFoundError(`exercise not found: ${exerciseSlug}`);
+
+    const completedAtDate = completedAt === undefined ? undefined : new Date(completedAt);
+    if (completedAtDate && !Number.isFinite(completedAtDate.getTime())) {
+      throw new Error("Invalid exercise completion timestamp");
+    }
+
+    await db
+      .insert(schema.submissions)
+      .values({
+        userId,
+        exerciseId: exercise.id,
+        exerciseSlug,
+        status: "pass",
+        ...(code === undefined ? {} : { code }),
+        ...(completedAtDate ? { createdAt: completedAtDate } : {}),
+      })
+      .onConflictDoUpdate({
+        target: [schema.submissions.userId, schema.submissions.exerciseId],
+        set: {
+          status: "pass",
+          ...(code === undefined ? {} : { code }),
+          createdAt: sql`LEAST(${schema.submissions.createdAt}, excluded.created_at)`,
+        },
+      });
+  },
+
+  async recordSubmission(userId, input) {
+    const db = await getPgDb();
+    const [exercise] = await db
+      .select()
+      .from(schema.exercises)
+      .where(eq(schema.exercises.slug, input.exerciseSlug));
+    await db.insert(schema.submissionHistory).values({
+      userId,
+      exerciseId: exercise?.id ?? null,
+      exerciseSlug: input.exerciseSlug,
+      code: input.code,
+      status: input.status,
+    });
+  },
+
+  async listSubmissionHistory(userId, filter) {
+    const db = await getPgDb();
+    const limit = Math.min(Math.max(filter?.limit ?? 10, 1), 50);
+    const rows = await db
+      .select()
+      .from(schema.submissionHistory)
+      .where(
+        filter?.exerciseSlug
+          ? and(
+              eq(schema.submissionHistory.userId, userId),
+              eq(schema.submissionHistory.exerciseSlug, filter.exerciseSlug),
+            )
+          : eq(schema.submissionHistory.userId, userId),
+      )
+      .orderBy(desc(schema.submissionHistory.createdAt), desc(schema.submissionHistory.id))
+      .limit(limit);
+    return rows.map((row) => ({
+      id: row.id,
+      exerciseSlug: row.exerciseSlug,
+      code: row.code,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+    })) satisfies SubmissionHistoryRecord[];
+  },
+
+  async mergeSnapshot(userId, snapshot) {
+    // Lessons — completed wins over in_progress; earliest completion kept.
+    for (const item of Object.values(snapshot.lessons ?? {})) {
+      try {
+        if (item.completed) {
+          await this.markLessonComplete(userId, item.courseSlug, item.lessonSlug, item.completedAt);
+        } else if (item.status === "in_progress") {
+          await this.markLessonStarted(userId, item.courseSlug, item.lessonSlug, item.updatedAt);
+        }
+      } catch (error) {
+        // Stale/unknown slugs from an older content version are skipped, not fatal.
+        if (!(error instanceof RepositoryNotFoundError)) throw error;
+      }
+    }
+    // Exercises — idempotent by (user, exercise) upsert; earliest completion kept.
+    for (const item of Object.values(snapshot.exercises ?? {})) {
+      try {
+        await this.markExerciseComplete(userId, item.exerciseSlug, undefined, item.completedAt);
+      } catch (error) {
+        if (!(error instanceof RepositoryNotFoundError)) throw error;
+      }
+    }
+    // Quiz attempts — re-graded against the authoritative bank before storing,
+    // so client-claimed scores can never inflate XP or achievements.
+    const { gradeSubmissionAgainstBank } = await import("@/server/services/quiz-service");
+    for (const attempt of (snapshot.quizAttempts ?? []).slice(0, MAX_SNAPSHOT_QUIZ_ATTEMPTS)) {
+      const graded = gradeSubmissionAgainstBank({
+        quizType: attempt.quizType,
+        courseSlug: attempt.courseSlug,
+        lessonSlug: attempt.lessonSlug,
+        answers: attempt.answers,
+      });
+      if (!graded) continue;
+      const lessonId =
+        attempt.quizType === "lesson" && attempt.lessonSlug
+          ? ((await findLessonIdBySlug(await getPgDb(), attempt.courseSlug, attempt.lessonSlug))?.lessonId ?? null)
+          : null;
+      await quizRepo.recordAttempt(userId, {
+        quizType: attempt.quizType,
+        courseSlug: attempt.courseSlug,
+        lessonSlug: attempt.lessonSlug,
+        lessonId,
+        score: graded.result.score,
+        total: graded.result.total,
+        answers: graded.result.answers,
+        clientKey: attempt.clientKey,
+        createdAt: attempt.createdAt,
+      });
+    }
+    // Notes — last-writer-wins by updatedAt.
+    const personal = personalRepo;
+    for (const note of (snapshot.notes ?? []).slice(0, MAX_SNAPSHOT_NOTES)) {
+      if (!note.body.trim()) continue;
+      await personal.saveNote(userId, {
+        courseSlug: note.courseSlug,
+        lessonSlug: note.lessonSlug,
+        body: note.body,
+        updatedAt: note.updatedAt,
+      });
+    }
+    // Bookmarks — union, duplicates ignored.
+    for (const bookmark of (snapshot.bookmarks ?? []).slice(0, MAX_SNAPSHOT_BOOKMARKS)) {
+      const db = await getPgDb();
+      await db
+        .insert(schema.lessonBookmarks)
+        .values({
+          userId,
+          courseSlug: bookmark.courseSlug,
+          lessonSlug: bookmark.lessonSlug,
+          kind: bookmark.kind === "favorite" ? "favorite" : "bookmark",
+          ...(bookmark.createdAt && Number.isFinite(new Date(bookmark.createdAt).getTime())
+            ? { createdAt: new Date(bookmark.createdAt) }
+            : {}),
+        })
+        .onConflictDoNothing();
+    }
+    // NOTE: client-provided learningDays are intentionally NOT trusted. The
+    // authoritative days are derived from stored timestamps (see getSnapshot),
+    // which keeps streaks and day-based achievements honest.
+    return this.getSnapshot(userId);
+  },
+};
+
+const quizRepo: QuizRepository = {
+  async recordAttempt(userId, attempt: NewQuizAttempt): Promise<QuizAttemptRecord> {
+    const db = await getPgDb();
+    const createdAtDate = attempt.createdAt === undefined ? new Date() : new Date(attempt.createdAt);
+    if (!Number.isFinite(createdAtDate.getTime())) {
+      throw new Error("Invalid quiz attempt timestamp");
+    }
+
+    let lessonId = attempt.lessonId ?? null;
+    if (lessonId === null && attempt.quizType === "lesson" && attempt.lessonSlug) {
+      lessonId = (await findLessonIdBySlug(db, attempt.courseSlug, attempt.lessonSlug))?.lessonId ?? null;
+    }
+
+    const values = {
+      userId,
+      lessonId,
+      courseSlug: attempt.courseSlug,
+      lessonSlug: attempt.lessonSlug ?? null,
+      quizType: attempt.quizType === "course" ? "course" : "lesson",
+      score: Math.max(0, Math.trunc(attempt.score)),
+      total: Math.max(1, Math.trunc(attempt.total)),
+      answers: JSON.stringify(attempt.answers ?? []),
+      clientKey: attempt.clientKey ?? null,
+      createdAt: createdAtDate,
+    };
+
+    if (values.clientKey) {
+      // Idempotent replay (guest merge / double-submit): keep the first write.
+      await db.insert(schema.quizAttempts).values(values).onConflictDoNothing();
+      const [existing] = await db
+        .select()
+        .from(schema.quizAttempts)
+        .where(eq(schema.quizAttempts.clientKey, values.clientKey));
+      if (!existing) throw new RepositoryNotFoundError("quiz attempt vanished after idempotent insert");
+      return toAttemptRecord(existing);
+    }
+
+    const [row] = await db.insert(schema.quizAttempts).values(values).returning();
+    if (!row) throw new RepositoryNotFoundError("quiz attempt vanished after insert");
+    return toAttemptRecord(row);
+  },
+
+  async listAttempts(userId, filter) {
+    const db = await getPgDb();
+    const limit = Math.min(Math.max(filter?.limit ?? 50, 1), 200);
+    const conditions = [eq(schema.quizAttempts.userId, userId)];
+    if (filter?.quizType) conditions.push(eq(schema.quizAttempts.quizType, filter.quizType));
+    if (filter?.courseSlug) conditions.push(eq(schema.quizAttempts.courseSlug, filter.courseSlug));
+    if (filter?.lessonSlug) conditions.push(eq(schema.quizAttempts.lessonSlug, filter.lessonSlug));
+    const rows = await db
+      .select()
+      .from(schema.quizAttempts)
+      .where(and(...conditions))
+      .orderBy(desc(schema.quizAttempts.createdAt), desc(schema.quizAttempts.id))
+      .limit(limit);
+    return rows.map(toAttemptRecord);
+  },
+};
+
+const noteColumns = {
+  courseSlug: schema.lessonNotes.courseSlug,
+  lessonSlug: schema.lessonNotes.lessonSlug,
+  body: schema.lessonNotes.body,
+  updatedAt: schema.lessonNotes.updatedAt,
+} as const;
+
+function toNoteRecord(
+  row: Pick<schema.LessonNoteRow, "courseSlug" | "lessonSlug" | "body" | "updatedAt">,
+): LessonNoteRecord {
+  return {
+    courseSlug: row.courseSlug,
+    lessonSlug: row.lessonSlug,
+    body: row.body,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+const personalRepo: PersonalRepository = {
+  async listNotes(userId) {
+    const db = await getPgDb();
+    const rows = await db
+      .select(noteColumns)
+      .from(schema.lessonNotes)
+      .where(eq(schema.lessonNotes.userId, userId))
+      .orderBy(desc(schema.lessonNotes.updatedAt));
+    return rows.map(toNoteRecord);
+  },
+
+  async saveNote(userId, input) {
+    const db = await getPgDb();
+    const body = input.body.slice(0, 5000);
+    const updatedAtDate = input.updatedAt === undefined ? new Date() : new Date(input.updatedAt);
+    if (!Number.isFinite(updatedAtDate.getTime())) {
+      throw new Error("Invalid note timestamp");
+    }
+
+    const [existing] = await db
+      .select()
+      .from(schema.lessonNotes)
+      .where(
+        and(
+          eq(schema.lessonNotes.userId, userId),
+          eq(schema.lessonNotes.courseSlug, input.courseSlug),
+          eq(schema.lessonNotes.lessonSlug, input.lessonSlug),
+        ),
+      );
+
+    // Merge semantics: never overwrite a newer note with an older snapshot.
+    if (existing && existing.updatedAt.getTime() >= updatedAtDate.getTime()) {
+      return toNoteRecord(existing);
+    }
+
+    await db
+      .insert(schema.lessonNotes)
+      .values({
+        userId,
+        courseSlug: input.courseSlug,
+        lessonSlug: input.lessonSlug,
+        body,
+        updatedAt: updatedAtDate,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.lessonNotes.userId,
+          schema.lessonNotes.courseSlug,
+          schema.lessonNotes.lessonSlug,
+        ],
+        set: { body, updatedAt: updatedAtDate },
+      });
+
+    const [row] = await db
+      .select()
+      .from(schema.lessonNotes)
+      .where(
+        and(
+          eq(schema.lessonNotes.userId, userId),
+          eq(schema.lessonNotes.courseSlug, input.courseSlug),
+          eq(schema.lessonNotes.lessonSlug, input.lessonSlug),
+        ),
+      );
+    if (!row) throw new RepositoryNotFoundError("note vanished after upsert");
+    return toNoteRecord(row);
+  },
+
+  async deleteNote(userId, courseSlug, lessonSlug) {
+    const db = await getPgDb();
+    await db
+      .delete(schema.lessonNotes)
+      .where(
+        and(
+          eq(schema.lessonNotes.userId, userId),
+          eq(schema.lessonNotes.courseSlug, courseSlug),
+          eq(schema.lessonNotes.lessonSlug, lessonSlug),
+        ),
+      );
+  },
+
+  async listBookmarks(userId, kind) {
+    const db = await getPgDb();
+    const rows = await db
+      .select()
+      .from(schema.lessonBookmarks)
+      .where(
+        kind
+          ? and(eq(schema.lessonBookmarks.userId, userId), eq(schema.lessonBookmarks.kind, kind))
+          : eq(schema.lessonBookmarks.userId, userId),
+      )
+      .orderBy(desc(schema.lessonBookmarks.createdAt));
+    return rows.map((row) => ({
+      courseSlug: row.courseSlug,
+      lessonSlug: row.lessonSlug,
+      kind: (row.kind === "favorite" ? "favorite" : "bookmark") as BookmarkKind,
+      createdAt: row.createdAt.toISOString(),
+    })) satisfies LessonBookmarkRecord[];
+  },
+
+  async toggleBookmark(userId, courseSlug, lessonSlug, kind) {
+    const db = await getPgDb();
+    const [existing] = await db
+      .select()
+      .from(schema.lessonBookmarks)
+      .where(
+        and(
+          eq(schema.lessonBookmarks.userId, userId),
+          eq(schema.lessonBookmarks.courseSlug, courseSlug),
+          eq(schema.lessonBookmarks.lessonSlug, lessonSlug),
+          eq(schema.lessonBookmarks.kind, kind),
+        ),
+      );
+    if (existing) {
+      await db.delete(schema.lessonBookmarks).where(eq(schema.lessonBookmarks.id, existing.id));
+      return { active: false };
+    }
+    await db.insert(schema.lessonBookmarks).values({ userId, courseSlug, lessonSlug, kind }).onConflictDoNothing();
+    return { active: true };
+  },
+};
+
+const auditRepo: AuditRepository = {
+  async log(userId, action, meta) {
+    const db = await getPgDb();
+    await db.insert(schema.auditLogs).values({ userId, action, meta: meta ? JSON.stringify(meta) : null });
+  },
+};
+
+export function createPostgresRepositories(): AppRepositories {
+  return {
+    users: usersRepo,
+    progress: progressRepo,
+    quiz: quizRepo,
+    personal: personalRepo,
+    audit: auditRepo,
+  };
+}
