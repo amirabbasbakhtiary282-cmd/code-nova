@@ -1,20 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { BookOpen, Clock3, Code2, Rocket, Sparkles, Target, Workflow } from "lucide-react";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { GlowButton } from "@/components/ui/glow-button";
 import { Reveal } from "@/components/ui/reveal";
+// Self-hosted Monaco (shared with the lab) — see
+// components/editor/monaco-editor.tsx for why the CDN loader had to go.
+import MonacoEditor from "@/components/editor/monaco-editor";
 import { courses } from "@/content/courses/courses";
 import { lessonExercises, lessonsByCourse } from "@/content/courses";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-  loading: () => <div className="p-3 text-xs text-muted-foreground">در حال بارگذاری ادیتور...</div>,
-});
 
 const heroFrames = [
   "<h1 style='color:#8B5CF6'>سلام کدنوا 👋</h1>\n<p>اولین قدم برنامه‌نویسی را بردار.</p>",
@@ -28,9 +25,11 @@ const heroFrames = [
  * setState inside an effect (react-hooks/set-state-in-effect).
  */
 function Typewriter({ text }: { text: string }) {
+  const reduceMotion = useReducedMotion();
   const [typed, setTyped] = useState("");
 
   useEffect(() => {
+    if (reduceMotion) return;
     let idx = 0;
     const typeTimer = window.setInterval(() => {
       idx += 1;
@@ -38,15 +37,41 @@ function Typewriter({ text }: { text: string }) {
       if (idx >= text.length) window.clearInterval(typeTimer);
     }, 18);
     return () => window.clearInterval(typeTimer);
-  }, [text]);
+  }, [text, reduceMotion]);
 
-  return <pre className="whitespace-pre-wrap">{typed}</pre>;
+  // Reduced motion: render the full text immediately (derived, no effect).
+  return <pre className="whitespace-pre-wrap">{reduceMotion ? text : typed}</pre>;
 }
 
 export function HomePageContent() {
   const [frameIndex, setFrameIndex] = useState(0);
   const [labCode, setLabCode] = useState("<h2>CodeNova Lab</h2>\n<p>اینجا کد خودت را تست کن.</p>");
   const [labPreview, setLabPreview] = useState(labCode);
+
+  // The homepage demo editor is far below the fold: do not download/parse
+  // Monaco (the heaviest chunk in the app) until its section approaches the
+  // viewport. Until then a same-height <pre> placeholder holds the layout.
+  const labDemoRef = useRef<HTMLDivElement | null>(null);
+  const [labDemoReady, setLabDemoReady] = useState(false);
+  useEffect(() => {
+    const element = labDemoRef.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const timer = window.setTimeout(() => setLabDemoReady(true), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setLabDemoReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "600px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const activeFrame = heroFrames[frameIndex];
 
@@ -217,7 +242,7 @@ export function HomePageContent() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-16">
-        <div className="rounded-[24px] border border-white/10 bg-white/5 p-6 backdrop-blur-2xl">
+        <div ref={labDemoRef} className="rounded-[24px] border border-white/10 bg-white/5 p-6 backdrop-blur-2xl">
           <Reveal>
             <h2 className="text-2xl font-extrabold">کد را همین‌جا بنویس و اجرا کن</h2>
             <p className="mt-2 text-[#8888AA]">دموی زنده: ادیتور سمت راست، خروجی سمت چپ</p>
@@ -225,13 +250,19 @@ export function HomePageContent() {
 
           <div className="mt-5 grid gap-4 lg:grid-cols-2">
             <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0A0A1A]" dir="ltr">
-              <MonacoEditor
-                language="html"
-                value={labCode}
-                onChange={(value) => setLabCode(value ?? "")}
-                theme="vs-dark"
-                options={{ minimap: { enabled: false }, fontSize: 13, fontFamily: "var(--font-mono)" }}
-              />
+              {labDemoReady ? (
+                <MonacoEditor
+                  language="html"
+                  value={labCode}
+                  onChange={(value) => setLabCode(value ?? "")}
+                  theme="vs-dark"
+                  options={{ minimap: { enabled: false }, fontSize: 13, fontFamily: "var(--font-mono)", automaticLayout: true }}
+                />
+              ) : (
+                <pre aria-hidden="true" className="h-[300px] overflow-hidden p-3 text-left text-xs text-emerald-300 [font-family:var(--font-mono)]">
+                  {labCode}
+                </pre>
+              )}
             </div>
             <div className="overflow-hidden rounded-xl border border-white/10 bg-white">
               <div className="border-b border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-600" dir="ltr">Preview</div>

@@ -15,6 +15,8 @@
     "qa:db:pg": "tsx --tsconfig tsconfig.json scripts/qa-db-pg.ts",
     "qa:quizzes": "tsx --tsconfig tsconfig.json scripts/qa-quizzes.ts",
     "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium firefox webkit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.pg.ts",
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db-migrate.ts",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db-seed.ts",
@@ -36,6 +38,7 @@
     "drizzle-orm": "0.45.2",
     "framer-motion": "^14.5.0",
     "lucide-react": "^1.61.0",
+    "monaco-editor": "0.57.0",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",
     "pg": "^8.23.1",
@@ -45,6 +48,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.54.0",
     "@tailwindcss/postcss": "4.1.17",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "22.19.15",

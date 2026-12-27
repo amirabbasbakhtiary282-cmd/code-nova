@@ -28,7 +28,9 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-sm",
+  // sm is 36px (up from 32px): still compact on desktop, but no longer a
+  // cramped touch target on phones. Icon-only callers should add min-h-11.
+  sm: "h-9 px-3 text-sm",
   md: "h-10 px-4 text-base",
   lg: "h-12 px-6 text-lg",
 };

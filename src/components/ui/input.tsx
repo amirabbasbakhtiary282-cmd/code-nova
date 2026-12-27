@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { forwardRef, type InputHTMLAttributes } from "react";
+import { forwardRef, useId, type InputHTMLAttributes } from "react";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -8,8 +8,12 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, label, error, helper, id, ...props }, ref) => {
-    const inputId = id ?? props.name;
+  ({ className, label, error, helper, id, "aria-describedby": ariaDescribedBy, ...props }, ref) => {
+    const generatedId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+    const inputId = id ?? props.name ?? generatedId;
+    const errorId = error ? `${inputId}-error` : undefined;
+    const helperId = helper && !error ? `${inputId}-helper` : undefined;
+    const describedBy = [ariaDescribedBy, errorId, helperId].filter(Boolean).join(" ") || undefined;
 
     return (
       <div className="flex flex-col gap-1.5">
@@ -22,6 +26,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           className={cn(
             "h-10 rounded-xl border border-border bg-surface px-3 text-sm text-foreground",
             "placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
@@ -31,8 +37,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           {...props}
         />
 
-        {error ? <p className="text-xs text-error">{error}</p> : null}
-        {!error && helper ? <p className="text-xs text-muted-foreground">{helper}</p> : null}
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-error">
+            {error}
+          </p>
+        ) : null}
+        {!error && helper ? (
+          <p id={helperId} className="text-xs text-muted-foreground">
+            {helper}
+          </p>
+        ) : null}
       </div>
     );
   },

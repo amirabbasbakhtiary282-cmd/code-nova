@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { getRepositories, isUniqueViolationError } from "@/server/repositories";
 import type { AppRepositories } from "@/server/repositories";
-import { registerUser, RegistrationError } from "@/server/services/auth-service";
+import { registerUser, RegistrationError, validateRegistrationInput } from "@/server/services/auth-service";
 
 let repos: AppRepositories;
 
@@ -14,6 +14,30 @@ beforeAll(() => {
 function uniqueEmail(label: string) {
   return `${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.invalid`;
 }
+
+describe("validateRegistrationInput bounds", () => {
+  const valid = { name: "کاربر", email: "user@example.com", password: "secret-password" };
+
+  it("accepts a normal registration and normalizes the email", () => {
+    expect(validateRegistrationInput({ ...valid, email: "  User@Example.COM " }).email).toBe("user@example.com");
+  });
+
+  it("rejects over-long names and emails instead of storing unbounded text", () => {
+    expect(() => validateRegistrationInput({ ...valid, name: "ن".repeat(101) })).toThrow(RegistrationError);
+    expect(() => validateRegistrationInput({ ...valid, email: `${"a".repeat(250)}@example.com` })).toThrow(
+      RegistrationError,
+    );
+  });
+
+  it("rejects passwords over the 72-byte bcrypt limit (UTF-8 aware)", () => {
+    // 73 ASCII bytes > 72: bcrypt would silently truncate to the same secret.
+    expect(() => validateRegistrationInput({ ...valid, password: "a".repeat(73) })).toThrow(RegistrationError);
+    // 19 four-byte emoji = 76 bytes despite being only 38 UTF-16 code units.
+    expect(() => validateRegistrationInput({ ...valid, password: "🔑".repeat(19) })).toThrow(RegistrationError);
+    // Exactly 72 bytes still works.
+    expect(validateRegistrationInput({ ...valid, password: "a".repeat(72) }).password).toHaveLength(72);
+  });
+});
 
 describe("isUniqueViolationError", () => {
   it("recognises a PostgreSQL 23505 error", () => {

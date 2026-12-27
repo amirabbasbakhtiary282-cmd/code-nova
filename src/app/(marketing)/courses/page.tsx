@@ -28,7 +28,7 @@ const languageLabels: Record<string, string> = {
 };
 
 const chip = (active: boolean) =>
-  `rounded-full border px-3 py-1 transition-colors ${
+  `inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 transition-colors ${
     active ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
   }`;
 
@@ -58,11 +58,11 @@ export default function CoursesPage() {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-bold">دوره‌ها</h1>
           <div className="flex flex-wrap gap-2 text-xs">
-            <button onClick={() => setLevelFilter("all")} className={chip(levelFilter === "all")}>
+            <button type="button" aria-pressed={levelFilter === "all"} onClick={() => setLevelFilter("all")} className={chip(levelFilter === "all")}>
               همه سطوح
             </button>
             {levels.map((level) => (
-              <button key={level} onClick={() => setLevelFilter(level)} className={chip(levelFilter === level)}>
+              <button key={level} type="button" aria-pressed={levelFilter === level} onClick={() => setLevelFilter(level)} className={chip(levelFilter === level)}>
                 {levelLabels[level] ?? level}
               </button>
             ))}

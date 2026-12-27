@@ -160,13 +160,51 @@ body {
     radial-gradient(circle at 12% 12%, rgba(16, 185, 129, 0.14), transparent 30%),
     radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.16), transparent 32%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 30%);
-  background-attachment: fixed;
+  /* No `background-attachment: fixed`: iOS Safari ignores it (falls back to
+     scrolling attachment mid-gesture) and other mobile engines repaint the
+     full-screen gradient on every scroll frame. */
+  /* Guard against accidental horizontal scroll from decorative absolutes.
+     `clip` (where supported) avoids creating a scroll container, which
+     keeps `position: sticky` working; `hidden` is the legacy fallback. */
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* Long URLs / unbroken tokens in lesson prose wrap instead of forcing
+   horizontal page scroll on narrow phones. */
+.prose a {
+  overflow-wrap: anywhere;
+}
+
+.prose pre,
+.prose table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Visible keyboard focus for plain links, which are the elements in this
+   app that do not bring their own ring (buttons/inputs already have
+   focus-visible rings, and Monaco manages its own editor focus). */
+a[href]:focus-visible,
+summary:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .glass {
   background: rgba(var(--glass-bg), var(--glass-alpha));
   border: 1px solid rgba(var(--glass-border), var(--glass-border-alpha));
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+}
+
+/* Without backdrop-filter support the translucent glass would sit over the
+   page background with poor contrast — fall back to an opaque surface so
+   text stays readable on older Safari/Firefox builds. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: hsl(var(--surface-elevated));
+  }
 }
 
 .glow-primary {
@@ -216,6 +254,26 @@ body {
 
 .nft-float {
   animation: nftFloat 4.2s ease-in-out infinite;
+}
+
+/* Respect reduced-motion: stop the infinite decorative loops and collapse
+   transitions/animations to near-instant. Framer Motion components get the
+   same treatment via MotionConfig reducedMotion="user" in Providers; this
+   block covers plain CSS animations. */
+@media (prefers-reduced-motion: reduce) {
+  .nft-blob,
+  .nft-float {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .nft-grain::before {

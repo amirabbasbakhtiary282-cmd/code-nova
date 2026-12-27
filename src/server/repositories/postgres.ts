@@ -276,7 +276,9 @@ const progressRepo: ProgressRepository = {
           // Earliest completion wins; LEAST ignores NULLs, so the first real
           // completion is kept exactly like the SQLite MIN/COALESCE pair.
           completedAt: sql`COALESCE(LEAST(${schema.lessonProgress.completedAt}, excluded.completed_at), excluded.completed_at)`,
-          updatedAt: sql`excluded.updated_at`,
+          // Last-activity never moves backwards either: merging an older
+          // guest snapshot after newer activity must not rewind it.
+          updatedAt: sql`GREATEST(${schema.lessonProgress.updatedAt}, excluded.updated_at)`,
         },
       });
   },
@@ -384,6 +386,34 @@ const progressRepo: ProgressRepository = {
         answers: attempt.answers,
       });
       if (!graded) continue;
+      if (!attempt.clientKey) {
+        // Legacy/guest attempts may carry no idempotency key. Without this
+        // check every login-time merge (ProgressSync pushes the whole local
+        // snapshot) would insert the same attempt again, growing the table
+        // without bound. Match on the same fingerprint the client uses to
+        // union attempts locally: quiz identity + timestamp + re-graded score.
+        const createdAtDate = new Date(attempt.createdAt);
+        if (Number.isFinite(createdAtDate.getTime())) {
+          const db = await getPgDb();
+          const conditions = [
+            eq(schema.quizAttempts.userId, userId),
+            eq(schema.quizAttempts.quizType, attempt.quizType),
+            eq(schema.quizAttempts.courseSlug, attempt.courseSlug),
+            attempt.lessonSlug
+              ? eq(schema.quizAttempts.lessonSlug, attempt.lessonSlug)
+              : sql`${schema.quizAttempts.lessonSlug} IS NULL`,
+            eq(schema.quizAttempts.score, graded.result.score),
+            eq(schema.quizAttempts.total, graded.result.total),
+            eq(schema.quizAttempts.createdAt, createdAtDate),
+          ];
+          const [existing] = await db
+            .select({ id: schema.quizAttempts.id })
+            .from(schema.quizAttempts)
+            .where(and(...conditions))
+            .limit(1);
+          if (existing) continue;
+        }
+      }
       const lessonId =
         attempt.quizType === "lesson" && attempt.lessonSlug
           ? ((await findLessonIdBySlug(await getPgDb(), attempt.courseSlug, attempt.lessonSlug))?.lessonId ?? null)
@@ -566,13 +596,20 @@ const personalRepo: PersonalRepository = {
         body,
         updatedAt: updatedAtDate,
       })
-      .onConflictDoUpdate({
+        .onConflictDoUpdate({
         target: [
           schema.lessonNotes.userId,
           schema.lessonNotes.courseSlug,
           schema.lessonNotes.lessonSlug,
         ],
-        set: { body, updatedAt: updatedAtDate },
+        // The existing-row check above is only a fast path; the upsert itself
+        // must be race-safe. Two concurrent saves (e.g. two tabs) could both
+        // pass the check, and an unconditional SET would let the older write
+        // clobber the newer one. Decide row-wise in SQL instead.
+        set: {
+          body: sql`CASE WHEN ${schema.lessonNotes.updatedAt} > excluded.updated_at THEN ${schema.lessonNotes.body} ELSE excluded.body END`,
+          updatedAt: sql`GREATEST(${schema.lessonNotes.updatedAt}, excluded.updated_at)`,
+        },
       });
 
     const [row] = await db
@@ -623,23 +660,33 @@ const personalRepo: PersonalRepository = {
 
   async toggleBookmark(userId, courseSlug, lessonSlug, kind) {
     const db = await getPgDb();
-    const [existing] = await db
-      .select()
-      .from(schema.lessonBookmarks)
-      .where(
-        and(
-          eq(schema.lessonBookmarks.userId, userId),
-          eq(schema.lessonBookmarks.courseSlug, courseSlug),
-          eq(schema.lessonBookmarks.lessonSlug, lessonSlug),
-          eq(schema.lessonBookmarks.kind, kind),
-        ),
-      );
-    if (existing) {
-      await db.delete(schema.lessonBookmarks).where(eq(schema.lessonBookmarks.id, existing.id));
-      return { active: false };
-    }
-    await db.insert(schema.lessonBookmarks).values({ userId, courseSlug, lessonSlug, kind }).onConflictDoNothing();
-    return { active: true };
+    const lockKey = `codenova:bookmark:${userId}:${courseSlug}:${lessonSlug}:${kind}`;
+    // Select-then-flip is a check-then-act race: two rapid toggles (double
+    // click, two tabs) could both observe the same state and both return it,
+    // leaving the server opposite to the client's local toggle. Serialize
+    // toggles of the same bookmark with a transaction-scoped advisory lock
+    // so each flip observes the previous flip's committed state.
+    return db.transaction(async (tx) => {
+      const txDb = tx as unknown as AppPgDatabase;
+      await txDb.execute(sql`SELECT pg_advisory_xact_lock(hashtext('codenova-bookmark'), hashtext(${lockKey}))`);
+      const [existing] = await txDb
+        .select()
+        .from(schema.lessonBookmarks)
+        .where(
+          and(
+            eq(schema.lessonBookmarks.userId, userId),
+            eq(schema.lessonBookmarks.courseSlug, courseSlug),
+            eq(schema.lessonBookmarks.lessonSlug, lessonSlug),
+            eq(schema.lessonBookmarks.kind, kind),
+          ),
+        );
+      if (existing) {
+        await txDb.delete(schema.lessonBookmarks).where(eq(schema.lessonBookmarks.id, existing.id));
+        return { active: false };
+      }
+      await txDb.insert(schema.lessonBookmarks).values({ userId, courseSlug, lessonSlug, kind }).onConflictDoNothing();
+      return { active: true };
+    });
   },
 };
 

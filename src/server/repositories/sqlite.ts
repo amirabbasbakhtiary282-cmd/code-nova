@@ -262,7 +262,7 @@ const progressRepo: ProgressRepository = {
         set: {
           status: "completed",
           completedAt: sql`COALESCE(MIN(${schema.lessonProgress.completedAt}, excluded.completed_at), excluded.completed_at)`,
-          updatedAt: sql`excluded.updated_at`,
+          updatedAt: sql`MAX(${schema.lessonProgress.updatedAt}, excluded.updated_at)`,
         },
       })
       .run();
@@ -368,6 +368,30 @@ const progressRepo: ProgressRepository = {
         answers: attempt.answers,
       });
       if (!graded) continue;
+      if (!attempt.clientKey) {
+        // Same no-key dedupe as the PostgreSQL driver: match the fingerprint
+        // the client unions on, or every login-time merge duplicates rows.
+        const createdAtDate = new Date(attempt.createdAt);
+        if (Number.isFinite(createdAtDate.getTime())) {
+          const conditions = [
+            eq(schema.quizAttempts.userId, userId),
+            eq(schema.quizAttempts.quizType, attempt.quizType),
+            eq(schema.quizAttempts.courseSlug, attempt.courseSlug),
+            attempt.lessonSlug
+              ? eq(schema.quizAttempts.lessonSlug, attempt.lessonSlug)
+              : sql`${schema.quizAttempts.lessonSlug} IS NULL`,
+            eq(schema.quizAttempts.score, graded.result.score),
+            eq(schema.quizAttempts.total, graded.result.total),
+            eq(schema.quizAttempts.createdAt, createdAtDate),
+          ];
+          const existing = getDb()
+            .select({ id: schema.quizAttempts.id })
+            .from(schema.quizAttempts)
+            .where(and(...conditions))
+            .get();
+          if (existing) continue;
+        }
+      }
       const lessonId =
         attempt.quizType === "lesson" && attempt.lessonSlug
           ? (findLessonIdBySlug(getDb(), attempt.courseSlug, attempt.lessonSlug)?.lessonId ?? null)
@@ -446,11 +470,25 @@ const quizRepo: QuizRepository = {
 
     if (values.clientKey) {
       // Idempotent replay (guest merge / double-submit): keep the first write.
-      db.insert(schema.quizAttempts).values(values).onConflictDoNothing().run();
+      // The fallback read MUST be scoped by userId as well: the key is
+      // client-generated and two accounts can legitimately present the same
+      // key (shared guest store, offline devices). An unscoped read returned
+      // the *other* user's attempt record. Mirrors the PostgreSQL driver.
+      db.insert(schema.quizAttempts)
+        .values(values)
+        .onConflictDoNothing({
+          target: [schema.quizAttempts.userId, schema.quizAttempts.clientKey],
+        })
+        .run();
       const existing = db
         .select()
         .from(schema.quizAttempts)
-        .where(eq(schema.quizAttempts.clientKey, values.clientKey))
+        .where(
+          and(
+            eq(schema.quizAttempts.userId, userId),
+            eq(schema.quizAttempts.clientKey, values.clientKey),
+          ),
+        )
         .get();
       if (!existing) throw new RepositoryNotFoundError("quiz attempt vanished after idempotent insert");
       return toAttemptRecord(existing);
@@ -529,6 +567,9 @@ const personalRepo: PersonalRepository = {
     }
 
     if (existing) {
+      // No awaits between the check above and this write, and better-sqlite3
+      // is synchronous — the check-then-update cannot interleave in-process
+      // the way the async PostgreSQL driver could (see postgres.ts).
       db.update(schema.lessonNotes)
         .set({ body, updatedAt: updatedAtDate })
         .where(eq(schema.lessonNotes.id, existing.id))
