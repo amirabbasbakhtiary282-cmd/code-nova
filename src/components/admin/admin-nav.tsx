@@ -14,27 +14,33 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { AdminPermission } from "@/server/authz/permissions";
 
 /**
  * Modular admin navigation. The list is data-driven so new modules (users,
  * courses, blog, …) are added by appending one entry — no layout changes.
+ * Every entry names the permission it requires; entries the signed-in staff
+ * member lacks are not rendered at all (the pages enforce the same check
+ * server-side — this filtering only spares them dead links).
  * Active state follows the current path; on mobile the links scroll
  * horizontally instead of collapsing into a drawer (the admin shell is a
  * single column there, so a scrollable row is simpler and fully accessible).
  */
-const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon }> = [
-  { href: "/admin", label: "داشبورد", icon: LayoutDashboard },
-  { href: "/admin/users", label: "کاربران", icon: Users },
-  { href: "/admin/courses", label: "دوره‌ها", icon: BookOpenCheck },
-  { href: "/admin/content", label: "محتوای آموزشی", icon: Library },
-  { href: "/admin/blog", label: "Nova Blog", icon: Newspaper },
-  { href: "/admin/reports", label: "گزارش‌ها", icon: BarChart3 },
-  { href: "/admin/security", label: "امنیت", icon: ShieldCheck },
-  { href: "/admin/settings", label: "تنظیمات", icon: Settings },
+const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; requires: AdminPermission }> = [
+  { href: "/admin", label: "داشبورد", icon: LayoutDashboard, requires: "admin:stats:view" },
+  { href: "/admin/users", label: "کاربران", icon: Users, requires: "admin:users:view" },
+  { href: "/admin/courses", label: "دوره‌ها", icon: BookOpenCheck, requires: "admin:courses:view" },
+  { href: "/admin/content", label: "محتوای آموزشی", icon: Library, requires: "admin:content:view" },
+  { href: "/admin/blog", label: "Nova Blog", icon: Newspaper, requires: "admin:blog:view" },
+  { href: "/admin/reports", label: "گزارش‌ها", icon: BarChart3, requires: "admin:reports:view" },
+  { href: "/admin/security", label: "امنیت", icon: ShieldCheck, requires: "admin:security:view" },
+  { href: "/admin/settings", label: "تنظیمات", icon: Settings, requires: "admin:settings:view" },
 ];
 
-export function AdminNav() {
+export function AdminNav({ granted }: { granted: readonly AdminPermission[] }) {
   const pathname = usePathname();
+  const grantedSet = new Set(granted);
+  const items = NAV_ITEMS.filter((item) => grantedSet.has(item.requires));
 
   const isActive = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
@@ -42,7 +48,7 @@ export function AdminNav() {
   return (
     <nav aria-label="ناوبری پنل مدیریت" className="min-w-0">
       <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const active = isActive(item.href);
           return (
             <li key={item.href} className="shrink-0 lg:shrink">

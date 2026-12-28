@@ -4,6 +4,8 @@ import { Providers } from "@/components/providers";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
 import { ScrollProgress } from "@/components/ui/scroll-progress";
+import { AnnouncementBanner } from "@/components/ui/announcement-banner";
+import { getPublicSiteSettings } from "@/server/services/public-settings";
 import "./globals.css";
 import "./design-system.css";
 
@@ -27,7 +29,10 @@ export const metadata: Metadata = {
 
 const themeScript = `(function(){try{var saved=localStorage.getItem('codenova:theme');var theme=saved==='light'||saved==='dark'?saved:(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme='dark';}})();`;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Public subset only — never throws; falls back to defaults when the DB is
+  // unreachable so the public chrome never renders an error page.
+  const { announcementBanner } = await getPublicSiteSettings();
   return (
     <html lang="fa" dir="rtl" data-theme="dark" suppressHydrationWarning>
       <head>
@@ -39,6 +44,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Providers>
           <a href="#main-content" className="skip-link">پرش به محتوای اصلی</a>
           <ScrollProgress />
+          <AnnouncementBanner text={announcementBanner} />
           <Header />
           <div id="main-content">{children}</div>
           <Footer />

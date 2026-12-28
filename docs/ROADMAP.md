@@ -13,12 +13,19 @@
 6. Quiz engine + exercise judging ✅ (server-side answer keys, 60% pass
    threshold; heuristic lab checker only — isolated runner still ⏳)
 7. Admin panel — Phase 1 (stats, modular nav, server-side RBAC, placeholders)
-   ✅ and Phase 2 (user management: list, role grant/revoke, audit, race-safe)
-   ✅ (PR #10 + #11) and Stage 1.1 (account lifecycle: enable/disable with
-   login/session enforcement, race-safe + audited) ✅
+   ✅, Phase 2 (user management: list, role grant/revoke, audit, race-safe)
+   ✅ (PR #10 + #11), Stage 1.1 (account lifecycle: enable/disable with
+   login/session enforcement, race-safe + audited) ✅, Stage 4 (courses CRUD)
+   ✅, Stage 5 (Content Studio: lessons/exercises as DB entities, revisions +
+   rollback, published-only projections) ✅, Stage 6 / Phase 2 completion
+   (full RBAC matrix + permission-aware nav, real `/admin/reports` aggregate
+   trends, real `/admin/security` audit viewer, real `/admin/settings` with
+   enforced registration gate + public banner, super_admin-only settings/
+   admin-role grants, data-driven user role management) ✅
    (`docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
-   Remaining modules (courses/content/blog/reports/security/settings CRUD,
-   permanent account deletion) are still placeholders ⏳.
+   Remaining: `/admin/blog` is still a placeholder ⏳; permanent account
+   deletion remains deferred; E2E is a known CI limitation (owner directive
+   2026-12-28) and not a gate.
 8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
 9. Additional public pages: pricing, about, blog, roadmap, faq, contact,

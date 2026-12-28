@@ -1,20 +1,22 @@
-# پنل مدیریت — مراحل اول تا پنجم (Admin Panel)
+# پنل مدیریت — مراحل اول تا ششم (Admin Panel)
 
-تاریخ به‌روزرسانی: ۲۰۲۶-۱۲-۲۸ · وضعیت: پیاده‌سازی‌شده (مرحله ۴: دوره‌ها · مرحله ۵: استودیو محتوا)
+تاریخ به‌روزرسانی: ۲۰۲۶-۱۲-۲۸ · وضعیت: پیاده‌سازی‌شده (مرحله ۶: RBAC کامل + گزارش‌ها + امنیت + تنظیمات)
 
-این سند معماری RBAC، روش دسترسی مدیر، محدودیت مدل نقش‌ها، چرخه حیات حساب (فعال/غیرفعال)،
-ماژول دوره‌ها و استودیو محتوا (درس‌ها/تمرین‌ها به‌عنوان موجودیت‌های دیتابیس) و migrationها را
-توضیح می‌دهد. داشبورد آمار واقعی + ناوبری ماژولار + placeholderهای شفاف (مرحله اول)، مدیریت
-کاربران/نقش‌ها (مرحله دوم)، غیرفعال‌سازی حساب (مرحله سوم)، مدیریت دوره‌ها (مرحله چهارم) و
-ویرایش/انتشار درس‌ها و تمرین‌ها با تاریخچه بازبینی (مرحله پنجم) در دسترس‌اند.
-ماژول‌های Blog، گزارش‌ها، امنیت و تنظیمات هنوز placeholder هستند.
+این سند معماری RBAC، روش دسترسی مدیر، مدل نقش‌ها، چرخه حیات حساب (فعال/غیرفعال)،
+ماژول دوره‌ها، استودیو محتوا (درس‌ها/تمرین‌ها به‌عنوان موجودیت‌های دیتابیس)، گزارش‌های
+تجمیعی، نمای audit_logs و تنظیمات اجباری سایت را توضیح می‌دهد. داشبورد آمار واقعی +
+ناوبری ماژولار (مرحله اول)، مدیریت کاربران/نقش‌ها (مرحله دوم)، غیرفعال‌سازی حساب
+(مرحله سوم)، مدیریت دوره‌ها (مرحله چهارم)، استودیو محتوا با تاریخچه بازبینی (مرحله پنجم)
+و RBAC کامل + گزارش‌ها/امنیت/تنظیمات واقعی (مرحله ششم) در دسترس‌اند.
+تنها ماژول placeholder باقی‌مانده `/admin/blog` است (فاز بعدی نقشه راه).
 
 ## الزامات امنیتی که رعایت شده
 
 1. **مجوز فقط سمت سرور.** صفحه‌ها، layout پنل و APIها نقش را از دیتابیس می‌خوانند؛
    هیچ ورودی کلاینتی (query، body، header، JWT) نمی‌تواند نقش بدهد.
-2. **دسترسی پیش‌فرض رد می‌شود.** نقش‌های `learner`، `mentor`، نقش‌های آینده و نقش‌های
-   ناشناخته هیچ مجوز مدیریتی ندارند. فقط `admin` مجوز دارد.
+2. **دسترسی پیش‌فرض رد می‌شود.** نقش‌های `learner`، `mentor` و هر نقش ناشناخته هیچ
+   مجوز مدیریتی ندارند. ماتریس نگاشت نقش→مجوز در کد (`permissions.ts`) است و deny-by-default
+   است؛ ببینید «نقش‌ها و مجوزها» در ادامه.
 3. **نقش در هر درخواست تازه خوانده می‌شود.** `getAdminAccess()` → `auth()` (نشست
    معتبر) → `user_roles` در دیتابیس. لغو نقش، در همان درخواست بعدی اعمال می‌شود.
    JWT هیچ claim نقشی ندارد، پس دستکاری JWT مجوز نمی‌دهد.
@@ -27,8 +29,9 @@
    proxy نیست تا 401/403 با JSON (نه HTML) برگردد.
 6. **بدون داده ساختگی.** داشبورد فقط COUNT واقعی روی جدول‌های موجود را نشان می‌دهد؛
    در صورت خطای DB، صفحه خطا نشان می‌دهد و به‌جای صفر «خالی» نمایش نمی‌دهد.
-7. **بدون تغییر داده حساس.** داشبورد فقط تجمیع (aggregate) بدون PII نمایش می‌دهد؛
-   فهرست کاربران/محتوا هنوز ساخته نشده است.
+7. **تجمیع بدون PII.** داشبورد و `/admin/reports` فقط COUNT/GROUP BY بدون ایمیل/نام
+   نمایش می‌دهند؛ فهرست کاربران فقط پشت `admin:users:view` است. `/admin/security` برای
+   `admin:security:view` (فقط admin/super_admin) است و نام بازیگر را بدون ایمیل نشان می‌دهد.
 8. **بدون migration اجراشده روی دیتابیس زنده.** مرحله اول به تغییر اسکیما نیاز
    ندارد (نقش متنی آزاد است و جدول‌ها موجودند). به Aiven/Render وصل نشدیم،
    migration/seed اجرا نکردیم و داده زنده تغییر نکرد.
@@ -46,40 +49,52 @@ src/app/api/admin/overview/route.ts  API محافظت‌شده (401/403/200 JSON
 src/server/repositories/*         roles.listRolesForUser + admin.getOverviewStats
 ```
 
-### نقش‌ها و مجوزها
+### نقش‌ها و مجوزها (مرحله ۶ — deny-by-default)
 
-| نقش | مجوز مدیریت | توضیح |
+| نقش | نگاشت مجوز (کد) | توضیح |
 | --- | --- | --- |
-| `learner` | ✗ | زبان‌آموز عادی |
-| `mentor` | ✗ | مربی — هنوز مجوز مدیریتی ندارد |
-| `admin` | ✓ همه مجوزهای مرحله اول | تنها نقش امتیازدار |
-| `super_admin`, `content_manager`, `instructor`, `moderator`, `analyst` | ✗ (رزرو آینده) | در `FUTURE_ROLES` مستندند ولی در نقشه مجوز نیستند |
+| `learner` | هیچ‌کدام | زبان‌آموز عادی |
+| `mentor` | هیچ‌کدام | مربی — مجوز مدیریتی ندارند |
+| `admin` | همه به‌جز `admin:settings:manage` و `admin:roles:manage` | اپراتور کامل پنل، بدون تغییر تنظیمات و بدون اعطای نقش admin |
+| `super_admin` | همه (`SUPER_ADMIN_PERMISSIONS`) | مدیر ارشد؛ تنها نقشی که می‌تواند تنظیمات را تغییر دهد و نقش admin/super را مدیریت کند |
+| `content_manager` | access + courses(view/manage) + content(view/manage) + blog(view/manage/review) | مدیر محتوا — بدون کاربر/امنیت/تنظیمات |
+| `writer` | access + blog(view/manage) | نویسنده وبلاگ — انتشار ندارد (انتشار با reviewer/content_manager) |
+| `reviewer` | access + blog(view/review) | بازبین — فقط گیت انتشار/بازبینی |
+| `instructor` | access + courses(view) + content(view) | مدرس — فقط خواندن محتوا |
+| `moderator` | access + blog(view/moderate) | مدیر محتوای اجتماعی — فقط رفع گزارش‌ها |
+| `analyst` | access + stats(view) + reports(view) | تحلیل‌گر — فقط تجمیعی، بدون داده‌ی تکی |
+| نقش ناشناخته/تایپی | هیچ‌کدام | deny-by-default در `ROLE_PERMISSIONS` |
+
+مجوزهای فردی: `admin:access`، `admin:stats:view`، `admin:users:view|manage`،
+`admin:courses:view|manage`، `admin:content:view|manage`، `admin:blog:view|manage|review|moderate`،
+`admin:reports:view`، `admin:security:view`، `admin:settings:view|manage`، `admin:roles:manage`.
+
+**اعطای نقش `admin` فقط برای `super_admin` است** (مجوز `admin:roles:manage`)؛ `admin` معمولی
+نمی‌تواند خودش یا دیگری را به `admin` ارتقا/تنزل دهد. `super_admin` هرگز از پنل قابل اعطا
+نیست — فقط با دسترسی کنترل‌شده‌ی دیتابیس (مانند ساخت اولین admin) اضافه می‌شود. اعطای نقش‌های
+سایر staff (محتوایی/تحلیل‌گر/…) با `admin:users:manage` ممکن است.
 
 نقش‌ها به‌صورت متنی آزاد در `user_roles.role` ذخیره می‌شوند و `(user_id, role)` یکتا
 است. یک کاربر می‌تواند چند نقش داشته باشد؛ مجوزها اجتماع (union) هستند. نرمال‌سازی
 ( lowercase + trim + dedupe ) در `normalizeRoles` انجام می‌شود و ورودی نامعتبر
 هرگز امتیاز نمی‌دهد.
 
-### مدل نقش فعلی و محدودیت (مستندشده)
+### مدل نقش و محدودیت‌ها (مرحله ۶ — همچنان مستند)
 
-مدل فعلی **قابل‌گسترش نیست** برای نقش‌های دقیق به‌خاطر این محدودیت‌ها:
+- `role` همچنان ستون `text` بدون enum/CHECK است؛ نام نقش در سطح دیتابیس محدود نمی‌شود
+  و تایپ اشتباه، نقش بی‌اثر می‌سازد. این عمدی است: ماتریس نقش→مجوز **در کد** زندگی
+  می‌کند (یک منبع حقیقت) و اضافه‌کردن نقش جدید = یک ردیف نقشه در `permissions.ts`،
+  بدون migration.
+- تعمد در این است که منبع مرجع دوم (جدول permissions در دیتابیس) ساخته نشود؛ اگر روزی
+  نقش‌های پویا/tenant-scoped لازم شد، آن تصمیم معماری جدا است + migration.
+- مجوزها همچنان فقط در کد تعریف می‌شوند؛ deny-by-default تضمین‌شده و unit-tested.
 
-- `role` یک ستون `text` بدون enum/CHECK است؛ نقش جدید فقط با افزودن یک ردیف در
-  `user_roles` و یک نگاشت در `permissions.ts` اضافه می‌شود. این برای مرحله اول
-  عمدی است (بدون migration)، اما به این معناست که **نام نقش در سطح دیتابیس
-  محدود نمی‌شود** و یک خطای تایپی می‌تواند نقش بی‌اثر بسازد.
-- مجوزها در کد (نه دیتابیس) تعریف می‌شوند؛ نقش‌های آینده الان هیچ مجوزی ندارند.
-- تفکیک دقیق «مدیر کاربران» در برابر «مدیر محتوا» هنوز مدل داده ندارد.
-
-**تصمیم مرحله اول:** نقش `admin` موجود پیاده می‌شود و نقش‌های آینده نام رزرو می‌شوند.
-گسترش به مجوزهای دقیق نیازمند مرحله بعد + تصمیم شما درباره مدل (مثلاً جدول
-`permissions`/نگاشت نقش به مجوز در دیتابیس و مهاجرت) است.
-
-### تغییر نقش از رابط عمومی ممنوع
-
-هیچ صفحه/اکشن/API عمومی برای تغییر نقش وجود ندارد و اضافه نشده است. تنها راه تخصیص
-نقش `admin` امروز، درج مستقیم ردیف در `user_roles` توسط یک مدیر دیتابیس/اپراتور است.
-مرحله بعد می‌تواند یک Server Action مدیریتی با ثبت `audit_logs` اضافه کند.
+### تغییر نقش از پنل (با تفکیک super_admin)
+- اعطا/لغو نقش‌های staff (غیر از `admin`) از `/admin/users/[id]` با تأیید عمل و audit
+  (`admin.user.role.grant|revoke`)؛ نیازمند `admin:users:manage`.
+- اعطا/لغو نقش `admin` فقط برای holder مجوز `admin:roles:manage` (یعنی super_admin)؛
+  درخواست admin معمولی با پیام «تغییر نقش «مدیر» فقط برای مدیر ارشد مجاز است.» رد می‌شود.
+- `super_admin` از پنل قابل اعطا نیست؛ فقط اپراتور دیتابیس.
 
 ## صفحات و وضعیت آن‌ها
 
@@ -94,14 +109,18 @@ src/server/repositories/*         roles.listRolesForUser + admin.getOverviewStat
 | `/admin/content/lessons/[courseSlug]/[lessonSlug]` | واقعی (مرحله ۵) | ویرایش کامل درس با اعتبارسنجی سروری + انتشار/لغو انتشار + تاریخچه بازبینی و بازگردانی |
 | `/admin/content/exercises` | واقعی (مرحله ۵) | فهرست تمرین‌ها با جست‌وجو/فیلتر دوره/وضعیت؛ ساخت پیش‌نویس تمرین |
 | `/admin/content/exercises/[slug]` | واقعی (مرحله ۵) | ویرایش کامل تمرین با اعتبارسنجی سروری + انتشار/لغو انتشار + تاریخچه بازبینی |
-| `/admin/blog` | placeholder | Nova Blog — خارج از مرحله اول |
-| `/admin/reports` | placeholder | گزارش‌گیری پیشرفته — مرحله بعد |
-| `/admin/security` | placeholder | نشست‌ها/رویدادهای امنیتی — مرحله بعد |
-| `/admin/settings` | placeholder | تنظیمات — مرحله بعد |
+| `/admin/blog` | placeholder | Nova Blog — فاز بعدی نقشه راه |
+| `/admin/reports` | واقعی (مرحله ۶) | گزارش‌های تجمیعی ۱۴روزه UTC + ۵ دوره برتر بر اساس ثبت‌نام؛ PII-free؛ روزهای بی‌داده صفر نمایش داده می‌شوند |
+| `/admin/security` | واقعی (مرحله ۶) | نمایش صفحه‌بندی‌شده‌ی `audit_logs` (جدیدترین اول) با فیلتر پیشوند `action`؛ بدون ایمیل بازیگر؛ نشست‌ها stateless JWT‌اند و تک‌تک قابل ابطال نیستند — اثر غیرفعال‌سازی حساب بلافاصله اعمال می‌شود |
+| `/admin/settings` | واقعی (مرحله ۶) | تنظیمات اجباری سایت در `site_settings` — `site.registration.open` (بستن ثبت‌نام عمومی) و `site.announcement.banner` (اعلان سراسری)؛ خواندن با `admin:settings:view`، تغییر فقط با `admin:settings:manage` (super_admin) |
 
-placeholderها یک کامپوننت مشترک (`AdminPlaceholder`) دارند: نام ماژول، اینکه چه چیزی
-پیاده نشده، اینکه هیچ داده‌ای نمایش/اقدامی انجام نمی‌شود، و گام بعدی. بنابراین
-هیچ داده‌ای «واقعیِ جعلی» در آن‌ها نیست.
+placeholder باقی‌مانده (فقط `/admin/blog`) یک کامپوننت مشترک (`AdminPlaceholder`) دارد: نام ماژول،
+اینکه چه چیزی پیاده نشده، اینکه هیچ داده‌ای نمایش/اقدامی انجام نمی‌شود، و گام بعدی.
+بنابراین هیچ داده‌ای «واقعیِ جعلی» در آن نیست.
+
+**ناوبری هوشیار به مجوز:** آیتم‌های `AdminNav` بر اساس مجوزهای holder فیلتر می‌شوند؛
+صفحه‌ها همان مجوزها را سمت سرور دوباره بررسی می‌کنند (defense in depth). کاربرِ
+بدون `admin:stats:view` که به `/admin` برود، به اولین ماژول مجاز خود منتقل می‌شود.
 
 ### چرا `(panel)` و `forbidden.tsx` بیرون از آن؟
 
@@ -431,3 +450,75 @@ COMMIT;
 - `e2e/admin-content.spec.ts` — جریان مرورگر: ساخت پیش‌نویس درس → دیده‌نشدن عمومی
   (404) → انتشار → دیده‌شدن → لغو انتشار → 404 دوباره؛ هاب و فهرست‌ها با داده‌ی
   واقعی (CI).
+
+## مرحله ۶ — RBAC کامل، گزارش‌ها، امنیت و تنظیمات
+
+تاریخ: ۲۰۲۶-۱۲-۲۸ · وضعیت: پیاده‌سازی‌شده
+
+### مجوزهای جدید و نگاشت (منبع: `src/server/authz/permissions.ts`)
+مجوزهای جدید نسبت به مراحل قبلی: `admin:blog:manage`، `admin:blog:review`،
+`admin:blog:moderate`، `admin:settings:manage`، `admin:roles:manage`. `admin:users:manage`
+همچنان مدیریت نقش‌های staff (غیر از `admin`) را می‌دهد؛ نقش `admin` فقط با
+`admin:roles:manage` (super_admin) تغییر می‌کند. `isAdmin()` برای `admin` و
+`super_admin` درست برمی‌گرداند (super_admin superset است)؛ ورود به زیردرخت
+`/admin` فقط با `admin:access` ممکن است.
+
+### گزارش‌ها (`/admin/reports`) — منبع هر عدد
+از `AdminRepository.getReportsSnapshot()` (هر دو درایور) می‌آید:
+- سری‌های روزانه‌ی ۱۴ روز اخیر (روزهای UTC) برای `users.created_at`،
+  `enrollments.enrolled_at`، `lesson_progress.completed_at` (وضعیت `completed`) —
+  باکت‌بندی در JS روی ردیف‌های بازه‌ی ۱۴روزه (هم‌درایور PostgreSQL/SQLite، دقیق).
+- روزهای بدون رکورد **صفر** می‌شوند (توسعه‌ی پنجره در سرویس، نه داده‌ی ساختگی).
+- «۵ دوره برتر بر اساس ثبت‌نام»: `COUNT` با `GROUP BY courses.id` روی `enrollments`.
+- جمع بازه و زمان تولید نیز نمایش داده می‌شود؛ هیچ ردیف تکی کاربر نمایش داده نمی‌شود.
+- مجوز: `admin:reports:view` (admin، super_admin، analyst).
+
+### امنیت (`/admin/security`) — نمای audit_logs
+- `AuditRepository.list({ actionPrefix, page, perPage })` در هر دو درایور: جدیدترین اول،
+  صفحه‌بندی ۲۵تایی، `leftJoin users` فقط برای نام بازیگر (بدون ایمیل)، متا JSON
+  با parse دفاعی (نامعتبر → «—»).
+- فیلتر `action` فقط `^[a-z0-9._-]{1,64}$`؛ در ریپو دوباره wildcardهای LIKE حذف می‌شوند.
+- مجوز: `admin:security:view` (admin، super_admin). صفحه **خواندنی** است.
+- نشست‌ها stateless JWT‌اند؛ تک‌تک قابل لیست/ابطال نیستند. غیرفعال‌سازی حساب
+  (مرحله ۳) آنی اثر می‌کند. این محدودیت در متن صفحه هم نوشته شده است.
+- ایندکس جدید `audit_logs_created_at_idx` برای همین کوئری (migration 0004/0006).
+
+### تنظیمات (`/admin/settings`) — ماژول واقعی `site_settings`
+- جدول جدید `site_settings` (migration `drizzle-pg/0004_site_settings.sql`؛
+  parity درایور قدیمی `drizzle/0006_site_settings.sql`): `id uuid PK
+  (gen_random_uuid())`، `key` یکتا، `value` متن JSON، `updated_by` (FK users، SET NULL)،
+  `updated_at`.
+- فقط کلیدهای تعریف‌شده در `src/server/services/settings.ts` خوانده/نوشته می‌شوند؛
+  کلید ناشناخته پیش از هر نوشتنی رد می‌شود.
+  - `site.registration.open` (boolean، پیش‌فرض `true`، عمومی): `/api/register` و
+    register server action در صورت `false` با 403 «ثبت‌نام موقتاً بسته شده است» رد می‌شوند.
+  - `site.announcement.banner` (string، پیش‌فرض «»، حداکثر ۲۸۰ نویسه، عمومی): در
+    layout ریشه به‌صورت **متن خام (React-escaped)** بالای هدر نمایش داده می‌شود؛ خالی = بدون اعلان.
+- خواندن staff با `admin:settings:view`؛ نوشتن فقط با `admin:settings:manage` (super_admin)
+  — هم در صفحه (دکمه‌های غیرفعال + توضیح) و هم در Server Action و سرویس (enforce واقعی).
+- نوشتن = یک تراکنش + همان `pg_advisory_xact_lock` سراسری؛ تغییر مقدار واقعی →
+  upsert + یک ردیف audit با `{keys:[…]}` (هرگز مقادیر)؛ **بدون تغییر واقعی → هیچ نوشته/auditی**.
+- خواندن عمومی فقط همان two کلید عمومی را می‌دهد و هر خطای ذخیره‌سازی را با default
+  پوشش می‌دهد (سایت عمومی هرگز به خاطر این جدول 5xx نمی‌شود). کش عمومی با تگ
+  `site-settings` (`updateTag` پس از هر تغییر موفق).
+- **هرگز secret در این جدول** — مقدارها رمزگذاری برنامه‌ای نمی‌شوند؛ در صفحه هم هشدار داده شده است.
+
+### تست‌ها (افزوده‌های مرحله ۶)
+- `tests/admin-permissions.test.ts` — ماتریس کامل نقش→مجوز (شامل least-privilege و عدم
+  مجوزهای super_admin-only برای admin).
+- `tests/admin-user-policy.test.ts` — allowlist گسترش‌یافته‌ی نقش‌های قابل اعطا
+  (super_admin استثنا) و فیلتر نقش در فهرست کاربران.
+- `tests/admin-users-access.test.ts` — staff roles واقعاً قابل اعطا هستند؛ `admin`
+  فقط با super_admin اعطا/لغو می‌شود؛ self-revoke و last-admin همچنان برقرارند.
+- `tests/admin-access.test.ts` — ورود به پنل برای همه‌ی staff roles؛ نقش ناشناخته همچنان رد.
+- `tests/admin-settings.test.ts` — parse/validate، گیت مجوز، no-op بدون audit، audit تک
+  ردیف در تغییر واقعی، گیت ثبت‌نام (true/false/true)، خواندن merged برای staff view.
+- `tests/admin-reports.test.ts` — `fillDailySeries` (تکمیل پنجره + صفرها + clamp)،
+  شکل snapshot زنده، گیت `admin:reports:view`، پارس/اعتبارسنجی query امنیت، لیست
+  audit (جدیدترین اول، فیلتر پیشوند، نام بازیگر).
+- `tests/postgres-migrations.test.ts` — ۱۵ جدول.
+
+### migrationهای مرحله ۶
+- `drizzle-pg/0004_site_settings.sql` / `drizzle/0006_site_settings.sql`: جدول
+  `site_settings` + ایندکس یکتای key + `audit_logs_created_at_idx`. Additive؛ هیچ
+  داده‌ی موجودی لمس نمی‌شود؛ روی دیتابیس زنده اجرا نشده است.

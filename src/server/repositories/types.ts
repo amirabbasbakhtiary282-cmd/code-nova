@@ -139,8 +139,34 @@ export interface PersonalRepository {
   toggleBookmark(userId: number, courseSlug: string, lessonSlug: string, kind: BookmarkKind): Promise<{ active: boolean }>;
 }
 
+export interface AuditLogItem {
+  id: number;
+  actorId: number | null;
+  /** Display name of the actor, when the account still exists. Never an email. */
+  actorName: string | null;
+  action: string;
+  /** Parsed JSON meta; null when the stored value is missing or not valid JSON. */
+  meta: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
 export interface AuditRepository {
   log(userId: number | null, action: string, meta?: Record<string, unknown>): Promise<void>;
+  /**
+   * Newest-first page of audit entries, optionally limited to an action prefix
+   * (e.g. "admin."). Staff-only call site: the security page maps it to
+   * admin:security:view. `actionPrefix` must already be validated against
+   * ^[a-z0-9._-]{1,64}$ by the caller.
+   */
+  list(input: { actionPrefix?: string; page: number; perPage: number }): Promise<AuditLogPage>;
 }
 
 /**
@@ -191,6 +217,8 @@ export interface AdminOverviewStats {
 export interface AdminRepository {
   /** Real aggregate counts over the current database state. */
   getOverviewStats(): Promise<AdminOverviewStats>;
+  /** Sparse 14-day series + top courses by enrollment. Aggregates only, no PII. */
+  getReportsSnapshot(): Promise<AdminReportsSnapshot>;
 }
 
 /** Filters accepted by the admin user list. Already validated by the service layer. */
@@ -261,6 +289,53 @@ export interface AdminUserRepository {
   setAccountDisabled(input: { actorId: number; targetId: number; disabled: boolean }): Promise<AdminUserMutationResult>;
 }
 
+/* ---------- Aggregate reports (admin:reports:view) ---------- */
+
+/** One day's count in a rolling window; sparse — days without rows are absent. */
+export interface DailyCount {
+  /** UTC day, YYYY-MM-DD. */
+  day: string;
+  count: number;
+}
+
+export interface CourseEnrollmentCount {
+  slug: string;
+  title: string;
+  enrollments: number;
+}
+
+/**
+ * Sparse raw series for the reports page. The service fills missing days with
+ * zero so the UI never renders invented points. PII-free by construction.
+ */
+export interface AdminReportsSnapshot {
+  users: DailyCount[];
+  enrollments: DailyCount[];
+  completions: DailyCount[];
+  topCourses: CourseEnrollmentCount[];
+}
+
+/* ---------- Site settings (super_admin write, staff read) ---------- */
+
+export interface SiteSettingRecord {
+  key: string;
+  /** Raw stored value (JSON-encoded per key, see services/settings.ts). */
+  value: string;
+  updatedBy: number | null;
+  updatedAt: Date;
+}
+
+export interface SettingsRepository {
+  /** All stored rows (defaults live in the service, not in the DB). */
+  listAll(): Promise<SiteSettingRecord[]>;
+  /**
+   * Applies the given key/value upserts atomically. Returns the keys whose
+   * stored value actually changed — an empty array means NO write happened
+   * and NO audit row was written (a no-op is not a write).
+   */
+  applyChanges(actorId: number, entries: Array<{ key: string; value: string }>): Promise<{ changedKeys: string[] }>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -272,6 +347,7 @@ export interface AppRepositories {
   adminUsers: AdminUserRepository;
   adminCourses: AdminCourseRepository;
   adminContent: AdminContentRepository;
+  settings: SettingsRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */

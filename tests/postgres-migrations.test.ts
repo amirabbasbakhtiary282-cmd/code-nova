@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 
 describe("postgres schema", () => {
-  it("creates all 14 tables from the repository model", async () => {
+  it("creates all 15 tables from the repository model", async () => {
     const rows = await query<{ table_name: string }>(sql`
       select table_name from information_schema.tables
       where table_schema = 'public'
@@ -38,6 +38,7 @@ describe("postgres schema", () => {
       "lesson_progress",
       "lessons",
       "quiz_attempts",
+      "site_settings",
       "submission_history",
       "submissions",
       "user_roles",

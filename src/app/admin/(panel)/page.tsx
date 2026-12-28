@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { AdminCard, AdminStatCard, AdminStatRow } from "@/components/admin/admin-stat-card";
+import { can, type AdminPermission } from "@/server/authz/permissions";
 import { getAdminAccess } from "@/server/authz/session";
 import { getRepositories, type AdminOverviewStats } from "@/server/repositories";
 
@@ -27,6 +29,21 @@ export default async function AdminDashboardPage() {
         دسترسی غیرمجاز — این صفحه فقط برای مدیران است.
       </Alert>
     );
+  }
+  if (!can(access.roles, "admin:stats:view")) {
+    // Staff without aggregate-stats access land on the first module they CAN
+    // use instead of a 403 wall. Pages still enforce their own permissions.
+    const priorities: Array<[AdminPermission, string]> = [
+      ["admin:courses:view", "/admin/courses"],
+      ["admin:content:view", "/admin/content"],
+      ["admin:blog:view", "/admin/blog"],
+      ["admin:users:view", "/admin/users"],
+      ["admin:reports:view", "/admin/reports"],
+      ["admin:security:view", "/admin/security"],
+      ["admin:settings:view", "/admin/settings"],
+    ];
+    const first = priorities.find(([permission]) => can(access.roles, permission));
+    redirect(first ? first[1] : "/");
   }
 
   let stats: AdminOverviewStats;
@@ -113,9 +130,8 @@ export default async function AdminDashboardPage() {
       </section>
 
       <Alert variant="info">
-        سیستم‌های گزارش‌گیری پیشرفته، کاربران تکی، مدیریت محتوا، Nova Blog و تنظیمات در مرحله اول
-        پیاده‌سازی نشده‌اند؛ از ناوبری سمت راست به آن‌ها بروید — صفحات placeholder شفاف دارند و
-        هیچ داده‌ای نمایش نمی‌دهند.
+        گزارش‌ها و تنظیمات پنل در صفحه‌های جداگانه در دسترس‌اند. Nova Blog طبق نقشه راه در فاز بعدی
+        اضافه می‌شود؛ آن صفحه تا زمان پیاده‌سازی، placeholder شفاف نمایش می‌دهد و هیچ داده‌ای نشان نمی‌دهد.
       </Alert>
     </div>
   );

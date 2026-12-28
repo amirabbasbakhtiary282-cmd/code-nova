@@ -1,12 +1,14 @@
 # DEVELOPMENT ROADMAP — CodeNova
 
-> **Audited baseline:** Stage 0 (2026-12-28). Branch `arena/96b70f60-code-nova`
-> (PR #12) — Stage 0 docs + Stage 1.1 account lifecycle + Courses module
-> (`020f642`) + Content Studio. All green checks: typecheck, lint, **292**
-> Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`, `qa:db:pg`,
-> `drizzle-kit check`, production build. Playwright E2E is covered by CI
-> (browsers blocked in the local sandbox). See `docs/PROJECT_CONTEXT.md` for
-> the verified architecture.
+> **Audited baseline:** 2026-12-28. Branch `arena/96b70f60-code-nova`
+> (PR #13) — Stage 0 docs + Stage 1.1 account lifecycle + Courses module
+> (`020f642`) + Content Studio + **Phase 2 admin completion** (RBAC matrix,
+> reports, security/audit viewer, enforced settings). All green checks:
+> typecheck, lint, **315** Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`,
+> `qa:db:pg`, `drizzle-kit check`, production build.
+> **Playwright E2E = KNOWN CI LIMITATION (owner directive 2026-12-28):** not a
+> gate, not weakened, never reported PASS without a real run. See
+> `docs/PROJECT_CONTEXT.md` §6 for the exact CI state and the stop order.
 >
 > **Hard constraints (preserved across all phases):** work must not deploy or
 > modify Render; no production migrations/seeds/SQL/data access; no second
@@ -22,18 +24,16 @@
 1. **Real module pages** behind the existing `AdminPlaceholder`s:
    - ~~`/admin/courses`~~ ✅ **Done (this branch, `020f642`)** — real list/detail (search/status/sort/pagination), draft creation, publish/unpublish, reorder, health check, DB-backed public catalog with file fallback, audited Server Actions.
    - ~~`/admin/content`~~ ✅ **Done (this branch)** — Content Studio: lessons/exercises as DB entities (`lessons.status`/`exercises.status`, default `published`), server-validated editors, publish/unpublish, **automatic pre-change snapshots into `content_revisions`** with one-click reversible rollback, published-only public projections with file fallback.
-   - `/admin/reports` — read-only analytics from existing `COUNT`s; **no fabricated numbers**.
-   - `/admin/security` — recent `audit_logs` viewer (non-sensitive meta only).
-   - `/admin/settings` — read-only config/health summary (`probePgDb`).
+   - ~~`/admin/reports`~~ ✅ **Done (Phase 2)** — 14-day UTC daily trends (registrations/enrollments/completions), top-5 courses by enrollment, zero-filled days, PII-free, no fabricated numbers.
+   - ~~`/admin/security`~~ ✅ **Done (Phase 2)** — paginated, newest-first `audit_logs` viewer; action-prefix allowlist filter; actor resolved without email; honest note that stateless JWT sessions cannot be listed/revoked individually (account disable is immediate).
+   - ~~`/admin/settings`~~ ✅ **Done (Phase 2, stronger than planned)** — not a read-only health summary: real enforced settings in `site_settings` (`site.registration.open` gates registration; `site.announcement.banner` renders site-wide), super_admin-only writes, atomic + audited, no-op = no write, no audit. All writes require `admin:settings:manage`.
 2. ~~**Account lifecycle**~~ ✅ **Done (Stage 1.1):** reviewed migration `drizzle-pg/0002_account_disabled_at.sql` adds nullable `users.disabled_at` (NULL = enabled); login and every server-side account check reject disabled accounts; admin **disable/enable** UI with confirmation, race-safe writes (advisory lock), `self_action` + `last_active_admin` guards and audit rows. **Still deferred:** permanent account deletion (own review).
-3. **RBAC hardening** (decision needed from owner — see `PROJECT_CONTEXT §8` & §9):
-   - Optional fine-grained roles (separate `admin:users` vs `admin:content`) — requires a data-model + migration decision. (Content mutations already check a dedicated `admin:content:manage` permission; only `admin` maps to it today.)
-   - Dedicated `user_roles(role)` index as a separate, reviewed migration.
+3. ~~**RBAC hardening**~~ ✅ **Done (Phase 2)** — full staff matrix in code (`permissions.ts`, deny-by-default, least privilege): `super_admin` (all + settings/roles mutation), `admin` (full operational), `content_manager` (courses/content/blog review), `writer` (blog edit), `reviewer` (blog publish queue), `instructor` (read-only), `moderator` (blog moderation), `analyst` (aggregate stats/reports). Grant/revoke of the `admin` role requires super-admin-only `admin:roles:manage`; `super_admin` is provisioned out-of-band only; non-admin staff roles are panel-assignable. Dedicated `user_roles(role)` index intentionally not added (small tables).
 4. **First-admin bootstrap**: choose seed-script vs reviewed SQL; keep it non-destructive and idempotent.
-5. **E2E coverage**: ✅ `e2e/admin-courses.spec.ts` and `e2e/admin-content.spec.ts` added this branch (CI). Remaining: extend for reports/security flows; de-flake the intermittent `flows.spec.ts` Monaco test or isolate it.
+5. **E2E coverage** — **STOPPED per owner directive (2026-12-28).** E2E remains a known CI limitation (see header). `e2e/admin-courses.spec.ts`, `e2e/admin-content.spec.ts` exist with three unverified annotation-derived fixes (`7b8e209`, `88306b7`, `17bc0e3`); do not re-diagnose or chase further fixes; do not mark E2E PASS; it is not a blocker for any phase. Extend E2E only if the owner lifts this directive.
 6. **Hardening**: nonce-based CSP (remove `unsafe-inline`), and verify audit-log retention/rotation.
 
-**Exit criteria:** every admin nav item is real or an explicit, accurate placeholder; account lifecycle works (✅ done); full RBAC audit trail; E2E green on CI (chromium/firefox/webkit).
+**Exit criteria:** every admin nav item is real or an explicit, accurate placeholder (✅ after Phase 2 — only `/admin/blog` remains a placeholder); account lifecycle works (✅ done); full RBAC audit trail (✅ done); ~~E2E green on CI~~ **removed as a gate (owner directive): E2E is a known limitation, not a release criterion.**
 
 ---
 
@@ -117,3 +117,29 @@
 - Every privileged action re-uses the **server-side RBAC + audit** pattern proven in PR #11.
 - No feature ships with **fake success/analytics**; placeholders stay honest.
 - The **single primary PostgreSQL** (Aiven per current docs) is preserved; Supabase (connected app) remains unused unless the owner reassigns the production DB.
+
+---
+
+## Master scope — owner directive (2026-12-28) and status
+
+The owner mandated completion of the full product roadmap autonomously, staged in cohesive phases on PR #13 (never merged by the agent). Status below is the honest state at the time of writing; each unchecked item is a future stage, not a hidden shortcut.
+
+| # | Module | Status |
+|---|---|---|
+| 1 | Courses + Content Studio (draft/review/publish, revisions/rollback, block content model) | Partially done — courses/content CRUD + snapshots + rollback + published-only projections done; **scheduled publish, autosave, block content model (text/heading/image/code/table/callout/quote/exercise/quiz/file) pending** |
+| 2 | Admin panel: users/courses/content/Nova Blog/reports/security/settings | Users ✅ · courses ✅ · content ✅ · reports ✅ · security ✅ · settings ✅ · **Nova Blog admin pending** |
+| 3 | RBAC: Super Admin/Admin/Content Manager/Writer/Reviewer/Instructor/Moderator/Analyst, deny-by-default, audited sensitive ops | ✅ Done (2026-12-28) — code-mapped matrix + super_admin-only `admin` grant path |
+| 4 | Analytics: aggregate dashboard (users, enrollments, completion, quizzes, social, content performance, system health); no unnecessary PII | Partially done — overview dashboard + /admin/reports (14-day trends, top courses) ✅; quiz/content-performance/system-health depth pending |
+| 5 | Nova Blog: profiles, follow/unfollow, For You/Latest/Popular feeds, posts, likes, threaded comments, content reports, notifications (no DMs/groups/chat) | ⏳ Next phase |
+| 6 | Global search: courses/lessons/paths/posts/projects/users, type/level/date/popularity filters; PostgreSQL FTS + Persian normalization only | ⏳ Pending |
+| 7 | Learning intelligence: optional onboarding, skill profile, placement test, learning paths, prerequisites, skip-known, progress analytics | ⏳ Pending (prerequisite model exists on `courses`) |
+| 8 | Nova AI: Tutor/Code/Path/Quiz/Insights/Feedback — local rule-based engine first, extension seam for a secure provider, stepwise guidance (never instant answers) | ⏳ Pending |
+| 9 | Projects: milestones, rubrics, progress saving, evaluation; public portfolio with privacy control; GitHub connection later | ⏳ Pending |
+| 10 | Certificates: unique id, date, QR, validation page, PDF; no official-accreditation claims | ⏳ Pending |
+| 11 | Gamification: XP, badges, challenges, streaks — learning-centered | Partially done — streak/stats/achievements exist (`src/features/gamification`); challenges/XP depth pending |
+| 12 | Notifications: in-app + PWA, categories, settings, bulk mark-read, quiet hours, independent security notice | ⏳ Pending |
+| 13 | PWA/offline: installable, limited offline cache of chosen lessons, resume position, sync on reconnect; no sensitive caching | ⏳ Pending |
+| 14 | i18n/theme: Persian default, English-ready, `/fa` + `/en` routes, RTL/LTR, localized dates/numerals, light/dark | Partially done — Persian RTL-first + light/dark done; locale routing pending |
+| 15 | Assessment & moderation: deterministic objective scoring (done, 60% threshold), AI-assisted review for subjective/code + human review, appeal flow, **no AI-only permanent bans** | Partially done — deterministic quiz scoring ✅; subjective/code review + moderation/appeal pending |
+
+Constraints for every remaining stage: no production migrations/seeds/SQL/data; no merge of PR #13 (owner merges); single primary PostgreSQL; deny-by-default server RBAC; audited sensitive writes; no fake data; RTL premium design system; full module = model + migration + repository + service + permissions + API/action + UI + states + tests + docs.

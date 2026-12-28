@@ -297,3 +297,19 @@ export type SubmissionHistoryRow = typeof submissionHistory.$inferSelect;
 export type LessonNoteRow = typeof lessonNotes.$inferSelect;
 export type LessonBookmarkRow = typeof lessonBookmarks.$inferSelect;
 export type AuditLogRow = typeof auditLogs.$inferSelect;
+
+export const siteSettings = sqliteTable(
+  "site_settings",
+  {
+    id: text("id").primaryKey(), // crypto.randomUUID() assigned by the repository
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [uniqueIndex("site_settings_key_idx").on(t.key)],
+);
+
+export type SiteSettingRow = typeof siteSettings.$inferSelect;

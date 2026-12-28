@@ -3,10 +3,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_PERMISSIONS,
-  FUTURE_ROLES,
+  SUPER_ADMIN_PERMISSIONS,
   can,
   hasRole,
   isAdmin,
+  isSuperAdmin,
   normalizeRoles,
   permissionsForRoles,
 } from "@/server/authz/permissions";
@@ -25,20 +26,23 @@ describe("normalizeRoles", () => {
 });
 
 describe("isAdmin", () => {
-  it("grants admin only for the admin role", () => {
+  it("grants admin for admin and super_admin", () => {
     expect(isAdmin(["admin"])).toBe(true);
     expect(isAdmin(["learner", "admin"])).toBe(true);
     expect(isAdmin([" ADMIN "])).toBe(true);
+    expect(isAdmin(["super_admin"])).toBe(true);
   });
 
-  it("denies learner, mentor, future roles and unknown roles", () => {
+  it("denies learner, mentor, staff non-super roles and unknown roles", () => {
     expect(isAdmin([])).toBe(false);
     expect(isAdmin(["learner"])).toBe(false);
     expect(isAdmin(["mentor"])).toBe(false);
-    for (const role of FUTURE_ROLES) {
-      expect(isAdmin([role])).toBe(false);
-    }
-    expect(isAdmin(["super_admin", "content_manager", "analyst"])).toBe(false);
+    expect(isAdmin(["content_manager"])).toBe(false);
+    expect(isAdmin(["writer"])).toBe(false);
+    expect(isAdmin(["reviewer"])).toBe(false);
+    expect(isAdmin(["instructor"])).toBe(false);
+    expect(isAdmin(["moderator"])).toBe(false);
+    expect(isAdmin(["analyst"])).toBe(false);
     expect(isAdmin(["administrator"])).toBe(false);
     expect(isAdmin([""])).toBe(false);
   });
@@ -53,21 +57,69 @@ describe("hasRole", () => {
 });
 
 describe("permissionsForRoles / can", () => {
-  it("grants every admin permission to admin", () => {
+  it("grants the admin set to admin (no super-admin-only codes)", () => {
     expect(permissionsForRoles(["admin"])).toEqual(new Set(ADMIN_PERMISSIONS));
     expect(can(["admin"], "admin:access")).toBe(true);
     expect(can(["admin"], "admin:settings:view")).toBe(true);
+    expect(can(["admin"], "admin:settings:manage")).toBe(false);
+    expect(can(["admin"], "admin:roles:manage")).toBe(false);
   });
 
-  it("grants nothing to non-admin and unknown roles", () => {
+  it("grants the full set to super_admin", () => {
+    expect(permissionsForRoles(["super_admin"])).toEqual(new Set(SUPER_ADMIN_PERMISSIONS));
+    expect(can(["super_admin"], "admin:settings:manage")).toBe(true);
+    expect(can(["super_admin"], "admin:roles:manage")).toBe(true);
+    expect(isSuperAdmin(["super_admin"])).toBe(true);
+    expect(isSuperAdmin(["admin"])).toBe(false);
+  });
+
+  it("maps every staff role to its least-privilege grant and nothing more", () => {
+    const expected: Record<string, readonly string[]> = {
+      content_manager: [
+        "admin:access",
+        "admin:courses:view",
+        "admin:courses:manage",
+        "admin:content:view",
+        "admin:content:manage",
+        "admin:blog:view",
+        "admin:blog:manage",
+        "admin:blog:review",
+      ],
+      writer: ["admin:access", "admin:blog:view", "admin:blog:manage"],
+      reviewer: ["admin:access", "admin:blog:view", "admin:blog:review"],
+      instructor: ["admin:access", "admin:courses:view", "admin:content:view"],
+      moderator: ["admin:access", "admin:blog:view", "admin:blog:moderate"],
+      analyst: ["admin:access", "admin:stats:view", "admin:reports:view"],
+    };
+    for (const [role, permissions] of Object.entries(expected)) {
+      expect([...permissionsForRoles([role])].sort()).toEqual([...permissions].sort());
+    }
+    // No staff role grants user, security, settings or role-management access.
+    for (const role of Object.keys(expected)) {
+      expect(can([role], "admin:users:view")).toBe(false);
+      expect(can([role], "admin:security:view")).toBe(false);
+      expect(can([role], "admin:settings:view")).toBe(false);
+      expect(can([role], "admin:roles:manage")).toBe(false);
+    }
+    // Writer cannot publish; reviewer cannot edit; moderator cannot publish.
+    expect(can(["writer"], "admin:blog:review")).toBe(false);
+    expect(can(["reviewer"], "admin:blog:manage")).toBe(false);
+    expect(can(["moderator"], "admin:blog:review")).toBe(false);
+  });
+
+  it("grants nothing to learner, mentor and unknown roles", () => {
     expect(permissionsForRoles(["learner"]).size).toBe(0);
     expect(permissionsForRoles(["mentor"]).size).toBe(0);
-    expect(permissionsForRoles(["super_admin"]).size).toBe(0);
     expect(can(["learner"], "admin:access")).toBe(false);
+    expect(can(["super-admin"], "admin:access")).toBe(false);
+    expect(can(["SUPER_ADMIN"], "admin:access")).toBe(true); // normalization is case-insensitive
   });
 
   it("unions permissions across multiple roles", () => {
-    // Only admin grants anything today; a mixed list still yields the admin set.
+    expect(permissionsForRoles(["learner", "analyst"])).toEqual(permissionsForRoles(["analyst"]));
+    expect(permissionsForRoles(["writer", "reviewer"])).toEqual(
+      new Set(["admin:access", "admin:blog:view", "admin:blog:manage", "admin:blog:review"]),
+    );
     expect(permissionsForRoles(["learner", "admin"])).toEqual(new Set(ADMIN_PERMISSIONS));
   });
 });

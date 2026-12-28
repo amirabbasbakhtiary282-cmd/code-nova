@@ -20,7 +20,7 @@
 // it simply may not pass), which callers map to the usual 403 handling.
 import { getActiveAccount } from "./account";
 import { getRepositories } from "@/server/repositories";
-import { can, isAdmin, type AdminPermission } from "./permissions";
+import { can, type AdminPermission } from "./permissions";
 
 export class UnauthenticatedError extends Error {
   constructor() {
@@ -68,7 +68,7 @@ export async function getAdminAccess(): Promise<AdminAccess> {
 
   const userId = account.account.id;
   const roles = await getRepositories().roles.listRolesForUser(userId);
-  if (!isAdmin(roles)) {
+  if (!can(roles, "admin:access")) {
     return { status: "forbidden", userId, roles };
   }
 

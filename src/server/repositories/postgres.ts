@@ -12,7 +12,7 @@
 //   * guest→account merges are idempotent and re-graded server-side,
 //   * notes are last-writer-wins by updatedAt,
 //   * every query is scoped by userId.
-import { and, count, countDistinct, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, gte, inArray, like, sql } from "drizzle-orm";
 import { getPgDb } from "@/db/pg";
 import type { AppPgDatabase } from "@/db/pg-types";
 import * as schema from "@/db/schema.pg";
@@ -33,19 +33,24 @@ import { createPgAdminCourseRepository } from "./postgres-content";
 import { createPgAdminContentRepository } from "./postgres-content-admin";
 import type {
   AdminOverviewStats,
+  AdminReportsSnapshot,
   AdminRepository,
   AppRepositories,
+  AuditLogPage,
   AuditRepository,
+  DailyCount,
   NewQuizAttempt,
   PersonalRepository,
   ProgressRepository,
   ProgressSnapshotDTO,
   QuizRepository,
   RoleRepository,
+  SettingsRepository,
   SubmissionHistoryRecord,
   UserRecord,
   UserRepository,
 } from "./types";
+import { ADMIN_GUARD_LOCK } from "./admin-guard-lock";
 
 const MAX_SNAPSHOT_QUIZ_ATTEMPTS = 2000;
 const MAX_SNAPSHOT_NOTES = 500;
@@ -698,10 +703,74 @@ const personalRepo: PersonalRepository = {
   },
 };
 
+/** UTC day key, YYYY-MM-DD — matches the service's bucketing exactly. */
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Sparse per-day counts over an already-filtered row set (bounded to the window). */
+function bucketize(rows: Array<{ day: Date | null }>): DailyCount[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.day) continue;
+    const key = dayKey(row.day);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([day, value]) => ({ day, count: value })).sort((a, b) => a.day.localeCompare(b.day));
+}
+
+const REPORTS_WINDOW_DAYS = 14;
+
 const auditRepo: AuditRepository = {
   async log(userId, action, meta) {
     const db = await getPgDb();
     await db.insert(schema.auditLogs).values({ userId, action, meta: meta ? JSON.stringify(meta) : null });
+  },
+
+  async list({ actionPrefix, page, perPage }): Promise<AuditLogPage> {
+    const db = await getPgDb();
+    const offset = (page - 1) * perPage;
+    // Prefix was allowlist-validated by the service; strip LIKE wildcards anyway.
+    const safePrefix = actionPrefix?.replace(/[%_\\]/g, "") ?? undefined;
+    const where = safePrefix ? like(schema.auditLogs.action, `${safePrefix}%`) : undefined;
+    const base = db
+      .select({
+        id: schema.auditLogs.id,
+        userId: schema.auditLogs.userId,
+        actorName: schema.users.name,
+        action: schema.auditLogs.action,
+        meta: schema.auditLogs.meta,
+        createdAt: schema.auditLogs.createdAt,
+      })
+      .from(schema.auditLogs)
+      .leftJoin(schema.users, eq(schema.auditLogs.userId, schema.users.id));
+    const rows = await (where ? base.where(where) : base)
+      .orderBy(desc(schema.auditLogs.createdAt), desc(schema.auditLogs.id))
+      .limit(perPage)
+      .offset(offset);
+    const countBase = db.select({ value: count() }).from(schema.auditLogs);
+    const [totalRow] = await (where ? countBase.where(where) : countBase);
+    const total = toCount(totalRow?.value);
+    return {
+      items: rows.map((row) => {
+        let meta: Record<string, unknown> | null = null;
+        if (row.meta) {
+          try {
+            const parsed: unknown = JSON.parse(row.meta);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              meta = parsed as Record<string, unknown>;
+            }
+          } catch {
+            meta = null;
+          }
+        }
+        return { id: row.id, actorId: row.userId ?? null, actorName: row.actorName ?? null, action: row.action, meta, createdAt: row.createdAt };
+      }),
+      total,
+      page,
+      perPage,
+      totalPages: Math.max(1, Math.ceil(total / perPage)),
+    };
   },
 };
 
@@ -805,6 +874,72 @@ const adminRepo: AdminRepository = {
       newUsers30d: toCount(newUsers30d[0]?.value),
     };
   },
+
+  async getReportsSnapshot(): Promise<AdminReportsSnapshot> {
+    const db = await getPgDb();
+    const since = new Date(Date.now() - (REPORTS_WINDOW_DAYS - 1) * 24 * 60 * 60 * 1000);
+    // Bounded to the 14-day window: rows are few, so JS-side UTC bucketing
+    // (driver-agnostic, exact) is used instead of dialect-specific SQL.
+    const [userRows, enrollmentRows, completionRows, topCourses] = await Promise.all([
+      db.select({ day: schema.users.createdAt }).from(schema.users).where(gte(schema.users.createdAt, since)),
+      db.select({ day: schema.enrollments.enrolledAt }).from(schema.enrollments).where(gte(schema.enrollments.enrolledAt, since)),
+      db
+        .select({ day: schema.lessonProgress.completedAt })
+        .from(schema.lessonProgress)
+        .where(and(eq(schema.lessonProgress.status, "completed"), gte(schema.lessonProgress.completedAt, since))),
+      db
+        .select({ slug: schema.courses.slug, title: schema.courses.title, enrollments: count() })
+        .from(schema.enrollments)
+        .innerJoin(schema.courses, eq(schema.enrollments.courseId, schema.courses.id))
+        .groupBy(schema.courses.id, schema.courses.slug, schema.courses.title)
+        .orderBy(desc(count()))
+        .limit(5),
+    ]);
+    return {
+      users: bucketize(userRows),
+      enrollments: bucketize(enrollmentRows),
+      completions: bucketize(completionRows),
+      topCourses: topCourses.map((row) => ({ slug: row.slug, title: row.title, enrollments: toCount(row.enrollments) })),
+    };
+  },
+};
+
+const settingsRepo: SettingsRepository = {
+  async listAll() {
+    const db = await getPgDb();
+    const rows = await db.select().from(schema.siteSettings);
+    return rows.map((row) => ({ key: row.key, value: row.value, updatedBy: row.updatedBy ?? null, updatedAt: row.updatedAt }));
+  },
+
+  async applyChanges(actorId, entries) {
+    if (entries.length === 0) return { changedKeys: [] };
+    const db = await getPgDb();
+    return db.transaction(async (tx) => {
+      const txDb = tx as unknown as AppPgDatabase;
+      // Serialize with every other privileged admin write (see admin-guard-lock).
+      await txDb.execute(sql`select pg_advisory_xact_lock(${ADMIN_GUARD_LOCK})`);
+      const keys = entries.map((entry) => entry.key);
+      const current = await txDb.select().from(schema.siteSettings).where(inArray(schema.siteSettings.key, keys));
+      const currentByKey = new Map(current.map((row) => [row.key, row.value]));
+      const changed = entries.filter((entry) => currentByKey.get(entry.key) !== entry.value);
+      if (changed.length === 0) {
+        // A no-op is not a write: nothing is upserted, no audit row is written.
+        return { changedKeys: [] };
+      }
+      for (const entry of changed) {
+        await txDb
+          .insert(schema.siteSettings)
+          .values({ key: entry.key, value: entry.value, updatedBy: actorId })
+          .onConflictDoUpdate({ target: schema.siteSettings.key, set: { value: entry.value, updatedBy: actorId, updatedAt: new Date() } });
+      }
+      await txDb.insert(schema.auditLogs).values({
+        userId: actorId,
+        action: "admin.settings.update",
+        meta: JSON.stringify({ keys: changed.map((entry) => entry.key) }),
+      });
+      return { changedKeys: changed.map((entry) => entry.key) };
+    });
+  },
 };
 
 export function createPostgresRepositories(): AppRepositories {
@@ -819,5 +954,6 @@ export function createPostgresRepositories(): AppRepositories {
     adminUsers: createPgAdminUserRepository(),
     adminCourses: createPgAdminCourseRepository(),
     adminContent: createPgAdminContentRepository(),
+    settings: settingsRepo,
   };
 }

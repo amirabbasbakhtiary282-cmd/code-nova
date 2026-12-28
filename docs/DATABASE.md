@@ -36,7 +36,7 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 
 | مسیر | نقش |
 |---|---|
-| `src/db/schema.pg.ts` | اسکیمای PostgreSQL (۱۴ جدول، منبع حقیقت) |
+| `src/db/schema.pg.ts` | اسکیمای PostgreSQL (۱۵ جدول، منبع حقیقت) |
 | `drizzle-pg/` | migrationهای PostgreSQL (SQL) + snapshot + journal |
 | `drizzle.config.pg.ts` | تنظیم Drizzle Kit برای تولید migration |
 | `src/db/pg.ts` | اتصال (pg/PGlite)، اجرای migration، seed، health |
@@ -46,11 +46,12 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 | `scripts/import-sqlite-to-postgres.ts` | import ایمن داده قدیمی (dry-run پیش‌فرض) |
 | `src/app/api/health` | probe عملیاتی |
 
-## مدل‌ها (۱۴ جدول، ۱:۱ با اسکیمای SQLite قبلی)
+## مدل‌ها (۱۵ جدول، ۱:۱ با اسکیمای SQLite قبلی)
 
 `users`, `user_roles`, `courses`, `lessons`, `exercises`, `enrollments`,
 `lesson_progress`, `submissions`, `quiz_attempts`, `submission_history`,
-`lesson_notes`, `lesson_bookmarks`, `audit_logs`, `content_revisions`
+`lesson_notes`, `lesson_bookmarks`, `audit_logs`, `content_revisions`,
+`site_settings`
 
 تغییرهای مرحله‌ی مدیریت محتوا (۲۰۲۶-۱۲-۲۸):
 - `lessons.status` و `exercises.status` (`published` پیش‌فرض؛ `draft` برای
@@ -61,6 +62,13 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
   `note`، `actor_id` (FK → users، `SET NULL`)، `created_at`؛
   ایندکس `content_revisions_entity_idx (entity_type, entity_key, created_at)`.
   هم‌تراکنش با نوشتن و ردیف audit ثبت می‌شود؛ rollback همیشه ممکن است.
+
+تغییرات مرحله‌ی RBAC/تنظیمات (۲۰۲۶-۱۲-۲۸):
+- `site_settings`: `id` uuid (`gen_random_uuid()`) PK، `key` متن **یکتا**، `value`
+  متن (JSON)، `updated_by` (FK → users، `SET NULL`)، `updated_at` (timestamptz).
+  فقط کلیدهای تعریف‌شده در `src/server/services/settings.ts` مجازند؛ نوشتن super_admin-only.
+- ایندکس جدید `audit_logs_created_at_idx` روی `audit_logs (created_at)` برای نمای
+  صفحه‌بندی‌شده‌ی امنیتی (`/admin/security`).
 
 نام جدول/ستون‌ها و نام indexها **عیناً** مثل نسخه SQLite است تا import و
 همچنین کوئری‌های موجود بدون تغییر بمانند.
@@ -140,9 +148,11 @@ npm run db:status     # گزارش اتصال/تعداد migration/تعداد د
   است: `0000_init` (۱۳ جدول)، `0001_quiz_attempts_client_key_per_user`،
   `0002_account_disabled_at` (ستون `disabled_at` روی `users`)،
   `0003_content_studio` (ستون‌های `status` روی `lessons`/`exercises` و جدول
-  `content_revisions`)
+  `content_revisions`)،
+  `0004_site_settings` (جدول `site_settings` + ایندکس یکتای `site_settings_key_idx`
+  + ایندکس `audit_logs_created_at_idx`)
   (یکتایی `client_key` از حالت global به ترکیب `(user_id, client_key)` تغییر کرد).
-  درایور قدیمی SQLite نیز همان توالی را در `0000…0005_content_studio.sql` دارد (parity).
+  درایور قدیمی SQLite نیز همان توالی را در `0000…0006_site_settings.sql` دارد (parity).
 - migrationهای اعمال‌شده ویرایش نمی‌شوند؛ تغییر جدید = فایل جدید در `drizzle-pg/`.
 - روی **سرور واقعی**، هم `DB_AUTO_MIGRATE` و هم `DB_AUTO_SEED` پیش‌فرض خاموش‌اند؛
   migration و seed مرحله استقرار است (`npm run db:migrate` / `db:seed`) — در
