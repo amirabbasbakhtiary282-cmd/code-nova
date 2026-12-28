@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { lessonExercises } from "@/content/courses";
+import { listPublicExercises } from "@/server/services/content-catalog";
 import { listCatalogCourses } from "@/server/services/course-catalog";
 import { ExercisesClient } from "./exercises-client";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ExercisesPage() {
   const courses = await listCatalogCourses();
-  const published = new Set(courses.map((course) => course.slug));
-  const exercises = lessonExercises.filter((exercise) => published.has(exercise.courseSlug));
+  // DB-backed published exercises (file fallback inside the projection).
+  const exercises = await listPublicExercises();
   return <ExercisesClient courses={courses} exercises={exercises} />;
 }

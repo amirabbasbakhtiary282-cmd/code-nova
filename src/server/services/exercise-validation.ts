@@ -1,5 +1,6 @@
-import { isBrowserRunnerLanguage, lessonExercises } from "@/content/courses";
+import { isBrowserRunnerLanguage } from "@/content/courses";
 import { simpleCheck, type CodeBuffers } from "@/features/lab/exercise-check";
+import { listPublicExercises } from "@/server/services/content-catalog";
 
 export type ExerciseSubmissionCheck =
   | { ok: true }
@@ -10,8 +11,11 @@ export type ExerciseSubmissionCheck =
  * client-side `passed` flag. This is still an educational heuristic, not a
  * secure judge; the sandboxed preview is not an execution boundary either.
  */
-export function checkExerciseSubmission(exerciseSlug: string, rawCode: unknown): ExerciseSubmissionCheck {
-  const exercise = lessonExercises.find((item) => item.slug === exerciseSlug && item.runnerAvailable);
+export async function checkExerciseSubmission(exerciseSlug: string, rawCode: unknown): Promise<ExerciseSubmissionCheck> {
+  // Only published, runner-enabled exercises can be checked — drafts and
+  // unpublished rows are invisible to the server-side validator.
+  const exercises = await listPublicExercises();
+  const exercise = exercises.find((item) => item.slug === exerciseSlug && item.runnerAvailable);
   if (!exercise || !isBrowserRunnerLanguage(exercise.language)) {
     return { ok: false, reason: "unknown-exercise" };
   }

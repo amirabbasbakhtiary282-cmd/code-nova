@@ -234,9 +234,9 @@ describe("createCourseDraft", () => {
     expect(outcome.course.lessonCountActual).toBe(0);
 
     const db = await getPgDb();
-    const audits = await db.execute(
+    const audits = (await db.execute(
       sql`select meta from audit_logs where action = 'admin.course.create' and meta::text like ${"%" + slug + "%"}`,
-    );
+    )) as unknown as { rows: Array<{ meta: string }> };
     expect(audits.rows.length).toBe(1);
   });
 
@@ -297,14 +297,17 @@ describe("setCoursePublished", () => {
     expect(catalog.some((course) => course.slug === slug)).toBe(false);
 
     // Idempotent no-op: nothing changes, nothing new is audited.
-    const before = await getPgDb().then((db) =>
-      db.execute(sql`select count(*)::int as c from audit_logs where action in ('admin.course.publish','admin.course.unpublish') and meta::text like ${"%" + slug + "%"}`),
-    );
+    const auditCount = async () => {
+      const db = await getPgDb();
+      const result = (await db.execute(
+        sql`select count(*)::int as c from audit_logs where action in ('admin.course.publish','admin.course.unpublish') and meta::text like ${"%" + slug + "%"}`,
+      )) as unknown as { rows: Array<{ c: number }> };
+      return result.rows[0]?.c ?? 0;
+    };
+    const before = await auditCount();
     await setCoursePublished(actor, { slug, published: false });
-    const after = await getPgDb().then((db) =>
-      db.execute(sql`select count(*)::int as c from audit_logs where action in ('admin.course.publish','admin.course.unpublish') and meta::text like ${"%" + slug + "%"}`),
-    );
-    expect((after.rows[0] as { c: number }).c).toBe((before.rows[0] as { c: number }).c);
+    const after = await auditCount();
+    expect(after).toBe(before);
   });
 
   it("returns not_found for unknown slugs and writes an audit denial", async () => {

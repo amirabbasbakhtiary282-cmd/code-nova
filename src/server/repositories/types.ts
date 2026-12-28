@@ -271,6 +271,7 @@ export interface AppRepositories {
   admin: AdminRepository;
   adminUsers: AdminUserRepository;
   adminCourses: AdminCourseRepository;
+  adminContent: AdminContentRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */
@@ -358,4 +359,200 @@ export interface AdminCourseRepository {
   move(input: { actorId: number; slug: string; direction: "up" | "down" }): Promise<AdminCourseMutationResult>;
   /** Creates a minimal unpublished course (no lessons yet); slug must be unique. */
   createDraft(input: { actorId: number } & NewCourseDraft): Promise<AdminCourseMutationResult>;
+}
+
+/* ---------- Admin content studio (Phase 1): lessons & exercises ---------- */
+
+export type ContentStatus = "draft" | "published";
+export const CONTENT_STATUSES: readonly ContentStatus[] = ["draft", "published"];
+
+export interface AdminLessonRow {
+  courseSlug: string;
+  slug: string;
+  title: string;
+  orderIndex: number;
+  durationMinutes: number;
+  status: ContentStatus;
+}
+
+export interface LessonCodeExampleDTO {
+  language: string;
+  code: string;
+  caption: string;
+  explanation?: string;
+  expectedOutput?: string;
+  outputPreview?: string;
+  previewHtml?: string;
+}
+
+export interface AdminLessonDetail extends AdminLessonRow {
+  content: string;
+  whyItMatters: string;
+  prerequisites: string;
+  codeExample: LessonCodeExampleDTO;
+  secondCodeExample: LessonCodeExampleDTO;
+  keyPoints: string[];
+  mistakes: Array<{ mistake: string; why: string; fix: string }>;
+  stuckHints: string[];
+  nextLessonHint: string;
+  relatedLessonSlug: string;
+  relatedCourseSlug: string | null;
+  /** Embedded exercise copies (derived at seed time) — read-only here; edit /admin/exercises entities instead. */
+  embeddedExercises: unknown;
+  revisionCount: number;
+}
+
+/** Allowlisted lesson field updates. Anything else in the form is ignored. */
+export interface LessonPatch {
+  title?: string;
+  orderIndex?: number;
+  durationMinutes?: number;
+  content?: string;
+  whyItMatters?: string;
+  prerequisites?: string;
+  nextLessonHint?: string;
+  relatedLessonSlug?: string;
+  relatedCourseSlug?: string | null;
+  keyPoints?: string[];
+  stuckHints?: string[];
+  mistakes?: Array<{ mistake: string; why: string; fix: string }>;
+  codeExample?: LessonCodeExampleDTO;
+  secondCodeExample?: LessonCodeExampleDTO;
+}
+
+export interface AdminLessonListQuery {
+  courseSlug: string | null;
+  search: string;
+  status: "all" | ContentStatus;
+  page: number;
+  pageSize: number;
+}
+export interface AdminLessonListResult {
+  items: AdminLessonRow[];
+  total: number;
+}
+
+export type LessonMutationResult =
+  | { ok: true; changed: boolean; lesson: AdminLessonDetail }
+  | { ok: false; reason: "not_found" | "slug_taken" };
+
+export interface NewLessonDraft {
+  courseSlug: string;
+  slug: string;
+  title: string;
+}
+
+export interface AdminExerciseRow {
+  slug: string;
+  courseSlug: string;
+  lessonSlug: string | null;
+  title: string;
+  language: string;
+  level: string;
+  difficulty: string;
+  runnerAvailable: boolean;
+  status: ContentStatus;
+}
+
+export interface AdminExerciseDetail extends AdminExerciseRow {
+  description: string;
+  starterCode: string;
+  expectedHint: string;
+  hint: string | null;
+  steps: string[];
+  revisionCount: number;
+}
+
+export interface ExercisePatch {
+  title?: string;
+  description?: string;
+  starterCode?: string;
+  expectedHint?: string;
+  hint?: string | null;
+  steps?: string[];
+  difficulty?: string;
+  runnerAvailable?: boolean;
+  language?: string;
+  level?: string;
+}
+
+export interface AdminExerciseListQuery {
+  courseSlug: string | null;
+  search: string;
+  status: "all" | ContentStatus;
+  page: number;
+  pageSize: number;
+}
+export interface AdminExerciseListResult {
+  items: AdminExerciseRow[];
+  total: number;
+}
+
+export type ExerciseMutationResult =
+  | { ok: true; changed: boolean; exercise: AdminExerciseDetail }
+  | { ok: false; reason: "not_found" | "slug_taken" };
+
+export interface NewExerciseDraft {
+  courseSlug: string;
+  slug: string;
+  title: string;
+}
+
+export interface ContentRevisionSummary {
+  id: number;
+  entityType: "lesson" | "exercise";
+  entityKey: string;
+  note: string;
+  actorId: number | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
+/** Public exercise listing item (matches src/content/courses LessonExerciseItem shape). */
+export interface PublicExerciseItem {
+  id: string;
+  courseSlug: string;
+  lessonSlug: string;
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: "beginner" | "intermediate";
+  runnerAvailable: boolean;
+  starterCode: string;
+  expectedHint: string;
+  steps: string[];
+  hint?: string;
+  difficulty: "easy" | "challenge";
+}
+
+export type RestoreRevisionResult =
+  | { ok: true; restoredFrom: number }
+  | { ok: false; reason: "not_found" | "entity_mismatch" };
+
+/**
+ * Admin content operations. Writes are single transactions that also write
+ * their audit_logs row and a content_revisions snapshot (pre-change image);
+ * the CALLER must already have authorized the actor.
+ */
+export interface AdminContentRepository {
+  listLessons(query: AdminLessonListQuery): Promise<AdminLessonListResult>;
+  getLesson(courseSlug: string, lessonSlug: string): Promise<AdminLessonDetail | null>;
+  createLessonDraft(input: { actorId: number } & NewLessonDraft): Promise<LessonMutationResult>;
+  updateLesson(input: { actorId: number; courseSlug: string; lessonSlug: string; patch: LessonPatch; note?: string }): Promise<LessonMutationResult>;
+  setLessonStatus(input: { actorId: number; courseSlug: string; lessonSlug: string; status: ContentStatus }): Promise<LessonMutationResult>;
+
+  listExercises(query: AdminExerciseListQuery): Promise<AdminExerciseListResult>;
+  getExercise(slug: string): Promise<AdminExerciseDetail | null>;
+  createExerciseDraft(input: { actorId: number } & NewExerciseDraft): Promise<ExerciseMutationResult>;
+  updateExercise(input: { actorId: number; slug: string; patch: ExercisePatch; note?: string }): Promise<ExerciseMutationResult>;
+  setExerciseStatus(input: { actorId: number; slug: string; status: ContentStatus }): Promise<ExerciseMutationResult>;
+
+  listRevisions(entityType: "lesson" | "exercise", entityKey: string, limit?: number): Promise<ContentRevisionSummary[]>;
+  restoreRevision(input: { actorId: number; revisionId: number }): Promise<RestoreRevisionResult>;
+
+  /** Public projections (published only) for the learner site. */
+  getPublicLesson(courseSlug: string, lessonSlug: string): Promise<import("@/types").Lesson | null>;
+  listPublicLessons(courseSlug: string): Promise<import("@/types").Lesson[]>;
+  listPublicExerciseItems(): Promise<PublicExerciseItem[]>;
 }

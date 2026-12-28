@@ -11,17 +11,17 @@ import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { XP_PER_LEVEL } from "@/features/gamification/achievements";
 import { computeDashboardStats } from "@/features/gamification/stats";
-import { exerciseHrefFor, lessonExercises } from "@/content/courses";
+import { exerciseHrefFor, type LessonExerciseItem } from "@/content/courses";
 import { courses } from "@/content/courses/courses";
 import { useUserProgress } from "@/features/progress/hooks";
 
-export default function DashboardClient() {
+export default function DashboardClient({ exercises }: { exercises: LessonExerciseItem[] }) {
   const { data: session } = useSession();
   const progress = useUserProgress();
   const stats = computeDashboardStats(progress);
   const { activity, courses: courseStats, continueLearning, achievements, recentAttempts } = stats;
 
-  const suggestedExercises = lessonExercises
+  const suggestedExercises = exercises
     .filter((exercise) => !progress.exercises[exercise.slug]?.completed)
     .slice(0, 4);
   const unlockedCount = achievements.filter((item) => item.unlocked).length;

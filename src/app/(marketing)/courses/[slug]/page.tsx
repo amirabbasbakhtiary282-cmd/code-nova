@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import { CourseDetailClient } from "@/components/learning/course-detail-client";
-import { getLessonsForCourse } from "@/content/courses";
+import { listPublicLessons } from "@/server/services/content-catalog";
 import { getCatalogCourse, listCatalogCourses } from "@/server/services/course-catalog";
 import { getPublicQuiz } from "@/server/services/quiz-service";
 
 // Publication state and catalog metadata come from the DB projection (cached,
-// tag-revalidated by admin mutations); lesson content remains file-backed.
+// tag-revalidated by admin mutations); lessons are DB-backed too, with a
+// file fallback when the database is unavailable.
 export const dynamic = "force-dynamic";
 
 export default async function CourseDetailPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -17,7 +18,7 @@ export default async function CourseDetailPage({ params }: { params: Promise<{ s
     notFound();
   }
 
-  const lessons = getLessonsForCourse(slug) ?? [];
+  const lessons = await listPublicLessons(slug);
   const catalog = await listCatalogCourses();
   // An unpublished "next" course must not leak from this page either.
   const nextCourseTitle = course.nextCourseSlug

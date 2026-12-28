@@ -82,6 +82,8 @@ export const lessons = pgTable(
     stuckHints: text("stuck_hints").notNull().default("[]"), // JSON: string[]
     relatedLessonSlug: text("related_lesson_slug").notNull().default(""),
     relatedCourseSlug: text("related_course_slug"),
+    // Publication state owned by the admin panel; seeded rows stay 'published'.
+    status: text("status").notNull().default("published"),
   },
   (t) => [uniqueIndex("lessons_course_slug_idx").on(t.courseId, t.slug)],
 );
@@ -105,6 +107,8 @@ export const exercises = pgTable(
     hint: text("hint"),
     difficulty: text("difficulty").notNull().default("easy"),
     runnerAvailable: boolean("runner_available").notNull().default(false),
+    // Publication state owned by the admin panel; seeded rows stay 'published'.
+    status: text("status").notNull().default("published"),
   },
   (t) => [uniqueIndex("exercises_slug_idx").on(t.slug)],
 );
@@ -254,8 +258,26 @@ export const auditLogs = pgTable("audit_logs", {
 
 export type UserRow = typeof users.$inferSelect;
 export type CourseRow = typeof courses.$inferSelect;
+export const contentRevisions = pgTable(
+  "content_revisions",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    // 'lesson' | 'exercise' — the entity the snapshot belongs to.
+    entityType: text("entity_type").notNull(),
+    // '<courseSlug>/<lessonSlug>' for lessons, '<exerciseSlug>' for exercises.
+    entityKey: text("entity_key").notNull(),
+    // Full pre-change row serialized as JSON (columns exactly as stored).
+    snapshot: text("snapshot").notNull(),
+    note: text("note").notNull().default(""),
+    actorId: integer("actor_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("content_revisions_entity_idx").on(t.entityType, t.entityKey, t.createdAt)],
+);
+
 export type LessonRow = typeof lessons.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
+export type ContentRevisionRow = typeof contentRevisions.$inferSelect;
 export type LessonProgressRow = typeof lessonProgress.$inferSelect;
 export type SubmissionRow = typeof submissions.$inferSelect;
 export type QuizAttemptRow = typeof quizAttempts.$inferSelect;

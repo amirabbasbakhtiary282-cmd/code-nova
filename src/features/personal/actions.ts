@@ -116,7 +116,7 @@ export async function recordSubmissionAction(raw: {
   let storedStatus = status as "pass" | "fail" | "saved";
   if (storedStatus === "pass") {
     const { checkExerciseSubmission } = await import("@/server/services/exercise-validation");
-    if (!checkExerciseSubmission(exerciseSlug, code).ok) storedStatus = "saved";
+    if (!(await checkExerciseSubmission(exerciseSlug, code)).ok) storedStatus = "saved";
   }
 
   try {

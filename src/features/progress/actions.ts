@@ -26,7 +26,7 @@ export async function syncLessonComplete(courseSlug: string, lessonSlug: string)
 
 export async function syncExerciseComplete(exerciseSlug: string, code: string): Promise<{ synced: boolean }> {
   if (!isValidProgressSlug(exerciseSlug, 190)) return { synced: false };
-  if (!checkExerciseSubmission(exerciseSlug, code).ok) return { synced: false };
+  if (!(await checkExerciseSubmission(exerciseSlug, code)).ok) return { synced: false };
   const userId = await activeAccountId();
   if (!userId) return { synced: false };
 

@@ -1,10 +1,11 @@
 # DEVELOPMENT ROADMAP — CodeNova
 
-> **Audited baseline:** Stage 0 (2026-12-28). Branch `arena/96b70f60-code-nova` at
-> `b44c43f` (= `main` HEAD, merge of PR #11 `394b1dc`). All green checks:
-> typecheck, lint, 221 Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`,
-> `qa:db:pg`, `drizzle-kit check`, production build. Playwright E2E is covered by
-> CI (browsers blocked in the local sandbox). See `docs/PROJECT_CONTEXT.md` for
+> **Audited baseline:** Stage 0 (2026-12-28). Branch `arena/96b70f60-code-nova`
+> (PR #12) — Stage 0 docs + Stage 1.1 account lifecycle + Courses module
+> (`020f642`) + Content Studio. All green checks: typecheck, lint, **292**
+> Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`, `qa:db:pg`,
+> `drizzle-kit check`, production build. Playwright E2E is covered by CI
+> (browsers blocked in the local sandbox). See `docs/PROJECT_CONTEXT.md` for
 > the verified architecture.
 >
 > **Hard constraints (preserved across all phases):** work must not deploy or
@@ -19,16 +20,17 @@
 **Goal:** turn the audited admin foundation (PR #10 + #11) into a complete, production-grade control plane.
 
 1. **Real module pages** behind the existing `AdminPlaceholder`s:
-   - `/admin/courses` + `/admin/content` — course/lesson/exercise CRUD against the repository layer (no direct driver use), with the same server-side permission + audit pattern as user management.
+   - ~~`/admin/courses`~~ ✅ **Done (this branch, `020f642`)** — real list/detail (search/status/sort/pagination), draft creation, publish/unpublish, reorder, health check, DB-backed public catalog with file fallback, audited Server Actions.
+   - ~~`/admin/content`~~ ✅ **Done (this branch)** — Content Studio: lessons/exercises as DB entities (`lessons.status`/`exercises.status`, default `published`), server-validated editors, publish/unpublish, **automatic pre-change snapshots into `content_revisions`** with one-click reversible rollback, published-only public projections with file fallback.
    - `/admin/reports` — read-only analytics from existing `COUNT`s; **no fabricated numbers**.
    - `/admin/security` — recent `audit_logs` viewer (non-sensitive meta only).
    - `/admin/settings` — read-only config/health summary (`probePgDb`).
 2. ~~**Account lifecycle**~~ ✅ **Done (Stage 1.1):** reviewed migration `drizzle-pg/0002_account_disabled_at.sql` adds nullable `users.disabled_at` (NULL = enabled); login and every server-side account check reject disabled accounts; admin **disable/enable** UI with confirmation, race-safe writes (advisory lock), `self_action` + `last_active_admin` guards and audit rows. **Still deferred:** permanent account deletion (own review).
 3. **RBAC hardening** (decision needed from owner — see `PROJECT_CONTEXT §8` & §9):
-   - Optional fine-grained roles (separate `admin:users` vs `admin:content`) — requires a data-model + migration decision.
+   - Optional fine-grained roles (separate `admin:users` vs `admin:content`) — requires a data-model + migration decision. (Content mutations already check a dedicated `admin:content:manage` permission; only `admin` maps to it today.)
    - Dedicated `user_roles(role)` index as a separate, reviewed migration.
 4. **First-admin bootstrap**: choose seed-script vs reviewed SQL; keep it non-destructive and idempotent.
-5. **E2E coverage**: extend `e2e/admin-users.spec.ts` for courses/content/security flows; de-flake the intermittent `flows.spec.ts` Monaco test or isolate it.
+5. **E2E coverage**: ✅ `e2e/admin-courses.spec.ts` and `e2e/admin-content.spec.ts` added this branch (CI). Remaining: extend for reports/security flows; de-flake the intermittent `flows.spec.ts` Monaco test or isolate it.
 6. **Hardening**: nonce-based CSP (remove `unsafe-inline`), and verify audit-log retention/rotation.
 
 **Exit criteria:** every admin nav item is real or an explicit, accurate placeholder; account lifecycle works (✅ done); full RBAC audit trail; E2E green on CI (chromium/firefox/webkit).

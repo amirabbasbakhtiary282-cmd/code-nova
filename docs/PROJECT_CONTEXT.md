@@ -5,9 +5,10 @@
 > merged PRs #10 and #11. Where a claim is based on a doc, it is cross-checked
 > against the implementation — and deviations are called out.
 >
-> **Branch:** `arena/96b70f60-code-nova` at `b44c43f` (= `main` HEAD, merge of
-> PR #11) plus Stage 0 docs and the Stage 1.1 account-lifecycle implementation
-> (this branch, delivered together in PR #12 per owner's instruction).
+> **Branch:** `arena/96b70f60-code-nova` (PR #12) — Stage 0 docs, Stage 1.1
+> account lifecycle, the Courses admin module (`020f642`) and the Content
+> Studio (lessons/exercises as DB entities with revisions).
+> Base: `b44c43f` (= `main` HEAD, merge of PR #11).
 > **Constraint reminder:** Render Auto Deploy is OFF; no deployment, no
 > production migration/seed/SQL, no production-data access in this stage.
 
@@ -72,9 +73,11 @@ src/server/repositories/index.ts  ← ONLY place the driver is chosen (getReposi
 - **Admin — Phase 1 (PR #10)**: server-guarded `/admin` subtree; `robots: noindex`; RTL `401/403` pages; real dashboard `getOverviewStats()` (COUNTs, **never fabricated zeros**); modular nav; `GET /api/admin/overview` (401/403/200/500); transparent placeholders for every not-yet-built module.
 - **Admin — Phase 2 (PR #11)**: `/admin/users` real list (server-side search, role/date filters, allowlisted sort `newest|oldest|name|email`, 20/page pagination); `/admin/users/[id]` details (no password/token columns ever returned); grant/revoke `mentor`/`admin` via confirmed Server Actions; **race-safe** writes (one transaction + `pg_advisory_xact_lock`); self-action & last-admin guards; full **audit_logs** (non-sensitive meta only); API re-checks permission; actor id from session, never the form.
 - **Admin — Stage 1.1 (this branch)**: account lifecycle — `users.disabled_at` (nullable, NULL = enabled); login rejected for disabled accounts (indistinguishable from other failures); **every** server-side account check (`getActiveAccount` in `src/server/authz/account.ts`) re-reads the user from the DB on each request, so an existing session dies on the next request and re-enabling restores access with no token surgery; `/dashboard` + `/profile` render a dedicated Persian «حساب شما غیرفعال شده است» notice; `/api/progress*` answer 403 `account_disabled`; admin **disable/enable** with confirmation, race-safe writes (same advisory lock), `self_action` + `last_active_admin` (enabled-admins-only counting) guards, audit rows (`admin.user.account.disable|enable` + `admin.user.denied`); list gained a `status` filter (`all|enabled|disabled`), a status badge column, and the REST list accepts `?status=` (400 on unknown values).
+- **Admin — Courses module (this branch, `020f642`)**: `/admin/courses` + `/admin/courses/[slug]` (permission-gated, `admin:courses:view/manage`): real list with search/status/sort/pagination, draft creation (unpublished, lessonless, order appended), publish/unpublish with confirmation, move up/down, DB-backed public catalog (`courses.published` + `order_index` admin-owned on re-seed), per-course health check (published-without-lessons, count drift, missing prerequisite/next, DB-only info, empty final project), full audit trail. Public catalog surfaces fall back to content files when the DB is unreadable (logged, never fakes publication).
+- **Admin — Content Studio (this branch)**: lessons and exercises are real DB entities with `status` (`published` default, `draft` for WIP) — `drizzle-pg/0003_content_studio.sql` (+ legacy `drizzle/0005_content_studio.sql` for parity). `/admin/content` hub with live totals; `/admin/content/lessons` (+ `[courseSlug]/[lessonSlug]` editor) and `/admin/content/exercises` (+ `[slug]` editor): server-validated edit of every field (title, order, duration, markdown content, code examples incl. `outputPreview`/`previewHtml`, key points, stuck hints, mistakes-as-JSON, related-lesson links; exercises: description, language/level/difficulty, steps, starter code, hints), publish/unpublish with confirmation, and **automatic pre-change snapshots into `content_revisions`** (same transaction as the write + audit row) with one-click rollback (rollback itself snapshots first — always reversible). Public read paths (`/learn/…`, course detail, `/exercises`, `/lab`, server-side exercise validation) now read **published-only** DB projections tag-invalidated by mutations (`content-studio` tag), with a file fallback when the DB is unreadable. Embedded lesson exercises are read-only there as before (managed via the lesson editor).
 
 ### Placeholders (transparent, no fake data)
-- `/admin/courses`, `/admin/content`, `/admin/blog`, `/admin/reports`, `/admin/security`, `/admin/settings` — all render `<AdminPlaceholder>` describing exactly what is not built and what the next step is. They are NOT faking functionality.
+- `/admin/blog`, `/admin/reports`, `/admin/security`, `/admin/settings` — all render `<AdminPlaceholder>` describing exactly what is not built and what the next step is. They are NOT faking functionality. (`/admin/courses` and `/admin/content` are real as of this branch.)
 
 ### Not built at all (no code present)
 Nova AI intelligence engine, Nova Blog + social features, project/portfolio/certificate ecosystem, expanded learning paths, WordPress integration, notifications, i18n beyond Persian, PWA/offline, isolated code-execution runner. **No `blog/`, `portfolio/`, `certificate/`, `nova-ai/`, `notifications/`, `i18n/`, `pwa/` routes exist.**
@@ -98,8 +101,9 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 | `lesson_notes` | (user_id, course_slug, lesson_slug) unique | |
 | `lesson_bookmarks` | (user_id, course_slug, lesson_slug, kind) unique | kind `bookmark|favorite` |
 | `audit_logs` | user_id, action, meta(JSON), created_at | actor only; never PII |
+| `content_revisions` | id, entity_type (`lesson`\|`exercise`), entity_key (`course_slug/lesson_slug` or `slug`), snapshot(JSON), note, actor_id (FK users, set null), created_at | pre-change snapshots written in the same transaction as every admin content write; index `(entity_type, entity_key, created_at)` |
 
-**Migrations:** `drizzle-pg/` = `0000_init` + `0001_quiz_attempts_client_key_per_user` + `0002_account_disabled_at` (additive, reversible; existing rows stay enabled). Legacy `drizzle/` = `0000_init`…`0004_account_disabled_at` (kept in parity). `drizzle-kit check` is **clean** on both dialects. The legacy SQLite→Postgres import maps users explicitly, so it needs no change: imported rows get `disabled_at = NULL` (enabled).
+**Migrations:** `drizzle-pg/` = `0000_init` + `0001_quiz_attempts_client_key_per_user` + `0002_account_disabled_at` (additive, reversible; existing rows stay enabled) + `0003_content_studio` (`lessons.status`/`exercises.status` default `published`; new `content_revisions` table + `(entity_type, entity_key, created_at)` index). Legacy `drizzle/` = `0000_init`…`0005_content_studio` (kept in parity). `drizzle-kit check` is **clean** on both dialects. The legacy SQLite→Postgres import maps users explicitly, so it needs no change: imported rows get `disabled_at = NULL` (enabled); `status` defaults apply on insert.
 
 **PostgreSQL parity contract:** `schema.pg.ts` is a 1:1 logical mirror of `schema.ts` (legacy) so the SQLite→Postgres import (`scripts/import-sqlite-to-postgres.ts`) is lossless and every repository query is a straight port. JSON is kept in `text` columns (byte-compatible; moving to `jsonb` is a separate behaviour-visible migration).
 
@@ -117,7 +121,7 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 
 **First admin:** created manually by an operator via the review-only SQL in `docs/ADMIN.md` (never executed in the repo). There is **no self-service** path and **no public role-change API**.
 
-**Audit:** `admin.user.role.grant|revoke`, `admin.user.denied`, `admin.access.denied`. `meta` carries only `actor` (in `user_id`), `targetUserId`, `role`, `operation`, `reason` — **never email/name/password** (covered by `tests/admin-users-repo.test.ts`).
+**Audit:** `admin.user.role.grant|revoke`, `admin.user.denied`, `admin.access.denied`, plus the admin content actions `admin.course.create|publish|unpublish|move` and `admin.course.denied` (`020f642`) and `admin.lesson.create|update|publish|unpublish|rollback` / `admin.exercise.create|update|publish|unpublish|rollback` (Content Studio). All metas are non-sensitive (slugs, indexes, counts, change lists). `meta` carries only `actor` (in `user_id`), `targetUserId`, `role`, `operation`, `reason` — **never email/name/password** (covered by `tests/admin-users-repo.test.ts`).
 
 ---
 
@@ -138,14 +142,14 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`) | **PASS** |
 | `npm run lint` (`eslint .`) | **PASS** |
-| `npm test` (Vitest, embedded PGlite, 28 files) | **PASS — 250/250** (221 baseline + 29 account-lifecycle) |
+| `npm test` (Vitest, embedded PGlite, 30 files) | **PASS — 292/292** (221 baseline + 29 account-lifecycle + 20 course-admin + 22 content-studio) |
 | `npm run qa:content` | **PASS** (10 courses, 82 lessons, 164 exercises) |
 | `npm run qa:quizzes` | **PASS** (10 courses, 82 quizzes, 296 questions) |
 | `npm run qa:db` | **PASS** (migrate + idempotent seed + re-seed survival) |
 | `npm run qa:db:pg` | **PASS** (same on PGlite) |
 | `npx drizzle-kit check --config=drizzle.config.pg.ts` / `--config=drizzle.config.json` | **PASS** both dialects (no drift) |
 | `npm run build` (Next 16 + Turbopack) | **PASS** (18 routes; no DB at build time) |
-| `npm run e2e` (Playwright) | **BLOCKED in this sandbox** (browser binaries require the Playwright CDN, which is network-blocked here). CI installs chromium/firefox/webkit and runs all 4 specs (`admin-access`, `admin-users`, `flows`, `responsive`). Per PR #11/CI: Chromium/Firefox/WebKit all pass; `flows.spec.ts` (Monaco lab) is **intermittently flaky** and was not skipped. |
+| `npm run e2e` (Playwright) | **BLOCKED in this sandbox** (browser binaries require the Playwright CDN, which is network-blocked here). CI installs chromium/firefox/webkit and runs 6 specs (`admin-access`, `admin-users`, `admin-courses`, `admin-content`, `flows`, `responsive`). Per PR #12/CI run 52308686201: Chromium/Firefox/WebKit all pass; `flows.spec.ts` (Monaco lab) is **intermittently flaky** and was not skipped. |
 
 > E2E is reported **BLOCKED (not-run)**, not failed: the failure mode is the missing browser download in the restricted sandbox, not a code defect. It is covered by CI on every `arena/**` push.
 

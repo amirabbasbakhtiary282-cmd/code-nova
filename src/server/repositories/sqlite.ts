@@ -23,6 +23,7 @@ import type {
 } from "@/types";
 import type {
   AdminOverviewStats,
+  AdminContentRepository,
   AdminCourseRepository,
   AdminRepository,
   AdminUserRepository,
@@ -47,6 +48,55 @@ export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 const MAX_SNAPSHOT_QUIZ_ATTEMPTS = 2000;
 const MAX_SNAPSHOT_NOTES = 500;
 const MAX_SNAPSHOT_BOOKMARKS = 500;
+
+
+const adminContentRepo: AdminContentRepository = {
+  async listLessons() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getLesson() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async createLessonDraft() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async updateLesson() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async setLessonStatus() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async listExercises() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getExercise() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async createExerciseDraft() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async updateExercise() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async setExerciseStatus() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async listRevisions() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async restoreRevision() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getPublicLesson() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+  async listPublicLessons() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+  async listPublicExerciseItems() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+};
 
 const usersRepo: UserRepository = {
   async createUser(input) {
@@ -806,5 +856,6 @@ export function createSqliteRepositories(): AppRepositories {
     admin: adminRepo,
     adminUsers: adminUsersRepo,
     adminCourses: adminCoursesRepo,
+    adminContent: adminContentRepo,
   };
 }

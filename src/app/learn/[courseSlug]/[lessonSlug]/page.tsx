@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LessonViewClient } from "@/components/learning/lesson-view-client";
-import { getLessonsForCourse } from "@/content/courses";
+import { getPublicLesson, listPublicLessons } from "@/server/services/content-catalog";
 import { getCatalogCourse, listCatalogCourses } from "@/server/services/course-catalog";
 import { getPublicQuiz } from "@/server/services/quiz-service";
 
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: LessonPageProps): Promise<Met
   const { courseSlug, lessonSlug } = await params;
   const course = await getCatalogCourse(courseSlug);
   if (!course) return {};
-  const lesson = (getLessonsForCourse(courseSlug) ?? []).find((item) => item.slug === lessonSlug);
+  const lesson = await getPublicLesson(courseSlug, lessonSlug);
   if (!lesson) return {};
   const summary = lesson.summary ?? lesson.whyItMatters ?? course?.description ?? "";
   return {
@@ -33,8 +33,8 @@ export default async function LessonPage({ params }: LessonPageProps) {
   if (!course) {
     notFound();
   }
-  const lessons = getLessonsForCourse(courseSlug) ?? [];
-  const lesson = lessons.find((item) => item.slug === lessonSlug);
+  const lessons = await listPublicLessons(courseSlug);
+  const lesson = lessons.find((item) => item.slug === lessonSlug) ?? (await getPublicLesson(courseSlug, lessonSlug));
 
   if (!lesson) {
     notFound();
@@ -47,9 +47,9 @@ export default async function LessonPage({ params }: LessonPageProps) {
     ? catalog.find((item) => item.slug === course.nextCourseSlug)
     : undefined;
   const relatedCourseSlug = lesson.relatedCourseSlug ?? courseSlug;
-  const relatedLesson = (getLessonsForCourse(relatedCourseSlug) ?? []).find(
-    (item) => item.slug === lesson.relatedLessonSlug,
-  );
+  const relatedLesson = relatedCourseSlug === courseSlug
+    ? lessons.find((item) => item.slug === lesson.relatedLessonSlug)
+    : (await listPublicLessons(relatedCourseSlug)).find((item) => item.slug === lesson.relatedLessonSlug);
   const quizQuestions = getPublicQuiz("lesson", courseSlug, lessonSlug);
 
   return (

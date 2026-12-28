@@ -22,6 +22,13 @@
       "when": 1798464623881,
       "tag": "0002_account_disabled_at",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798479576396,
+      "tag": "0003_content_studio",
+      "breakpoints": true
     }
   ]
 }
