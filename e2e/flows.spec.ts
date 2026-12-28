@@ -107,10 +107,11 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await editor.waitFor({ state: "attached", timeout: 30_000 });
 
   await page.getByRole("button", { name: "JavaScript" }).click();
-  // Mode switch remounts the workspace/editor; give Monaco a moment to
-  // finish mounting the new editor before clicking into it.
+  // Mode switch remounts the workspace/editor. Wait for the NEW editor's
+  // editing surface (its textarea) to be attached before clicking into it —
+  // a fixed sleep raced slow Monaco mounts on loaded CI runners.
   await expect(page.locator(".monaco-editor").first()).toBeVisible();
-  await page.waitForTimeout(1_000);
+  await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("console.log('PLAYWRIGHT_LAB_OK')");
@@ -121,15 +122,29 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await page.getByRole("button", { name: "اجرای فوری" }).click();
   await expect(consoleLine.first()).toBeVisible({ timeout: 15_000 });
 
-  // Draft autosave (debounced) should survive a reload and re-run.
-  await page.waitForTimeout(1_000);
+  // Draft autosave is debounced (500ms in lab-client). Wait until the draft
+  // is actually persisted in localStorage — under CI load a fixed 1s sleep
+  // could elapse before the debounce fired, losing the draft on reload.
+  await page.waitForFunction(
+    (marker) => {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (key?.startsWith("codenova:lab:") && (window.localStorage.getItem(key) ?? "").includes(marker)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    "PLAYWRIGHT_LAB_OK",
+    { timeout: 20_000 },
+  );
   await page.reload();
   await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   // After reload the workspace remounts in the default free mode; switch
   // back to JavaScript so the persisted JS draft is the active buffer.
   await page.getByRole("button", { name: "JavaScript" }).click();
   await expect(page.locator(".monaco-editor").first()).toBeVisible();
-  await page.waitForTimeout(1_000);
+  await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   await page.getByRole("button", { name: "اجرای فوری" }).click();
   await expect(consoleLine.first()).toBeVisible({ timeout: 15_000 });
 });
