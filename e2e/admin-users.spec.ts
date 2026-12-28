@@ -99,7 +99,19 @@ test.describe("administrator", () => {
       await admin.page.goto("/admin/users?q=%25");
       await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
 
+      // Filtering is read-only and distinct from granting: "super_admin" is a
+      // KNOWN role (offered in the filter dropdown and accepted by
+      // parseAdminUserListQuery), even though it is never ASSIGNABLE from the
+      // panel (see ASSIGNABLE_ROLES). The seeded E2E admin holds only the
+      // "admin" role, so the valid super_admin filter yields the empty state.
       await admin.page.goto("/admin/users?role=super_admin");
+      await expect(admin.page.getByLabel("نقش", { exact: true })).toHaveValue("super_admin");
+      await expect(admin.page.getByText("نقش انتخاب‌شده معتبر نیست.")).toHaveCount(0);
+      await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
+
+      // A genuinely unknown role is rejected server-side and never widened
+      // into "all roles".
+      await admin.page.goto("/admin/users?role=administrator");
       await expect(admin.page.getByText("نقش انتخاب‌شده معتبر نیست.")).toBeVisible();
     } finally {
       await mentor.context.close();

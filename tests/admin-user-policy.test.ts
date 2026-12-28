@@ -2,6 +2,7 @@
 // Account enable/disable is intentionally out of scope for this phase.
 import { describe, expect, it } from "vitest";
 import { evaluateRoleChange, isAssignableRole } from "@/server/authz/user-management";
+import { KNOWN_ROLES } from "@/server/authz/permissions";
 import {
   AdminInputError,
   parseAdminUserListQuery,
@@ -139,6 +140,22 @@ describe("parseAdminUserListQuery", () => {
     expect(parseAdminUserListQuery({ role: "super_admin" }).role).toBe("super_admin");
     expect(() => parseAdminUserListQuery({ role: "administrator" })).toThrow(AdminInputError);
     expect(() => parseAdminUserListQuery({ role: "admin OR 1=1" })).toThrow(AdminInputError);
+  });
+
+  it("accepts every known role as a FILTER, even ones that are not assignable", () => {
+    // Regression (E2E admin-users): filtering by role is a read-only query
+    // over existing assignments; assignability is a separate axis. Every
+    // KNOWN_ROLES value must parse, including "super_admin" and the base
+    // "learner" role — while "super_admin"/"learner" stay non-assignable.
+    for (const role of KNOWN_ROLES) {
+      expect(parseAdminUserListQuery({ role }).role).toBe(role);
+    }
+    expect(isAssignableRole("super_admin")).toBe(false);
+    expect(isAssignableRole("learner")).toBe(false);
+    for (const unknown of ["administrator", "super-admin", "SUPER_ADMIN", "root", ""]) {
+      if (unknown === "") continue; // empty = no filter, by design
+      expect(() => parseAdminUserListQuery({ role: unknown })).toThrow(AdminInputError);
+    }
   });
 
   it("uses the first value when a parameter is repeated", () => {
