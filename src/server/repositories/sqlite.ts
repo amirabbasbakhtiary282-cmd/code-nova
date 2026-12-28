@@ -91,6 +91,9 @@ const adminUsersRepo: AdminUserRepository = {
   async grantOrRevokeRole() {
     throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
   },
+  async setAccountDisabled() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
 };
 
 function toUserRecord(row: schema.UserRow): UserRecord {
@@ -99,6 +102,7 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     name: row.name,
     email: row.email,
     passwordHash: row.passwordHash,
+    disabledAt: row.disabledAt ?? null,
     createdAt: row.createdAt,
   };
 }

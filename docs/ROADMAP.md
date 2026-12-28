@@ -8,15 +8,27 @@
    Credentials, repository interface; legacy SQLite driver + Prisma/MySQL
    reference kept for rollback —
    activation requires an unrestricted machine, see prisma/README.md)
-5. Content expansion: 10 courses / 80+ lessons ⏳ (next)
-6. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
+5. Content expansion: 10 courses / 82 lessons / 164 exercises ✅ (QA-verified
+   via `npm run qa:content` — see `docs/CONTENT_PROGRESS.md`)
+6. Quiz engine + exercise judging ✅ (server-side answer keys, 60% pass
+   threshold; heuristic lab checker only — isolated runner still ⏳)
+7. Admin panel — Phase 1 (stats, modular nav, server-side RBAC, placeholders)
+   ✅ and Phase 2 (user management: list, role grant/revoke, audit, race-safe)
+   ✅ (PR #10 + #11) and Stage 1.1 (account lifecycle: enable/disable with
+   login/session enforcement, race-safe + audited) ✅
+   (`docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
+   Remaining modules (courses/content/blog/reports/security/settings CRUD,
+   permanent account deletion) are still placeholders ⏳.
+8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
-7. Additional pages: pricing, about, blog, roadmap, faq, contact, profile,
-   changelog ⏳
-8. Secure code runner architecture (isolated execution) ⏳
-9. Exercise judging and quiz engine ⏳
-10. Admin panel and analytics ⏳ (مرحله اول: داشبورد آمار واقعی + ناوبری
-    ماژولار + RBAC سمت سرور + placeholderها — `docs/ADMIN.md`؛ ماژول‌های
-    مدیریتی و گزارش‌گیری پیشرفته باقی‌مانده)
-11. Persian AI tutor ⏳
-12. Performance/security hardening + release pipeline ⏳
+9. Additional public pages: pricing, about, blog, roadmap, faq, contact,
+   changelog ⏳ (profile exists; blog is future work in Phase 3)
+10. Secure code runner architecture (isolated execution) ⏳
+11. Nova AI internal intelligence engine ⏳ (Phase 2 of the development roadmap)
+12. Project ecosystem, portfolio & certificates ⏳
+13. Learning paths (incl. WordPress import) ⏳
+14. Notifications, i18n, PWA & offline ⏳
+15. Performance/security hardening + release pipeline ⏳
+
+> The full, ordered implementation plan (7 stages) lives in
+> `docs/DEVELOPMENT_ROADMAP.md`. This file is the historical product checklist.

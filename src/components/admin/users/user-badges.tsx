@@ -23,3 +23,11 @@ export function RoleBadges({ roles }: { roles: string[] }) {
 export function formatJoinDate(date: Date): string {
   return date.toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" });
 }
+
+/** Enabled/disabled account indicator. Disabled date, when set, is admin-facing only. */
+export function StatusBadge({ disabledAt }: { disabledAt: Date | null }) {
+  if (disabledAt) {
+    return <Badge variant="warning">غیرفعال</Badge>;
+  }
+  return <Badge variant="success">فعال</Badge>;
+}

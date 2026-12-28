@@ -74,9 +74,10 @@ describe("getAdminAccess", () => {
     }
   });
 
-  it("denies an unknown user id (no roles in the database)", async () => {
+  it("reports unauthenticated for a session naming an account that no longer exists", async () => {
     authMock.mockResolvedValue(sessionFor(999_999_999));
-    expect((await getAdminAccess()).status).toBe("forbidden");
+    // A session whose user id is not in the database is not an identity at all.
+    expect((await getAdminAccess()).status).toBe("unauthenticated");
   });
 
   it("denies reserved future roles even if present in the database", async () => {

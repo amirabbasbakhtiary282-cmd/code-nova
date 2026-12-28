@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /**
- * GET /api/admin/users?q=&role=&from=&to=&page=
+ * GET /api/admin/users?q=&role=&status=&from=&to=&page=
+ *
+ * status: all (default) | enabled | disabled — anything else is a 400.
  *
  * Read-only, admin-only list. Status codes: 401 guest, 403 authenticated
  * non-admin, 400 invalid filter, 200 page of users. Mutations are NOT exposed
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const params: Record<string, string> = {};
-  for (const key of ["q", "role", "from", "to", "sort", "page"] as const) {
+  for (const key of ["q", "role", "from", "to", "sort", "page", "status"] as const) {
     const value = url.searchParams.get(key);
     if (value !== null) params[key] = value;
   }

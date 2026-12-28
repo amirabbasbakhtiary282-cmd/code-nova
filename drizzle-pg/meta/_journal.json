@@ -15,6 +15,13 @@
       "when": 1798383325398,
       "tag": "0001_quiz_attempts_client_key_per_user",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798464623881,
+      "tag": "0002_account_disabled_at",
+      "breakpoints": true
     }
   ]
 }

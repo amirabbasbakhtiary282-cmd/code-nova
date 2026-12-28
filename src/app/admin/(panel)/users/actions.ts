@@ -23,6 +23,7 @@ import {
 import {
   AdminInputError,
   AdminPermissionError,
+  changeAccountStatus,
   changeUserRole,
   type AdminUserChangeOutcome,
 } from "@/server/services/admin-users";
@@ -72,6 +73,15 @@ function isConfirmed(formData: FormData): boolean {
   return formData.get("confirm") === "yes";
 }
 
+/** operation must be one of a small allowlist; anything else is refused. */
+function readOperation(formData: FormData): "grant" | "revoke" | "disable" | "enable" | null {
+  const operation = formData.get("operation");
+  if (operation === "grant" || operation === "revoke" || operation === "disable" || operation === "enable") {
+    return operation;
+  }
+  return null;
+}
+
 export async function changeUserRoleAction(
   _previous: AdminUserActionState,
   formData: FormData,
@@ -80,7 +90,7 @@ export async function changeUserRoleAction(
     const actor = await requireAdminPermission("admin:users:manage");
     if (!isConfirmed(formData)) return failure(CONFIRM_REQUIRED);
 
-    const operation = formData.get("operation");
+    const operation = readOperation(formData);
     if (operation !== "grant" && operation !== "revoke") {
       return failure("عملیات نامعتبر است.");
     }
@@ -93,5 +103,28 @@ export async function changeUserRoleAction(
     return finish(outcome);
   } catch (error) {
     return mapError(error, "user.role");
+  }
+}
+
+export async function changeAccountStatusAction(
+  _previous: AdminUserActionState,
+  formData: FormData,
+): Promise<AdminUserActionState> {
+  try {
+    const actor = await requireAdminPermission("admin:users:manage");
+    if (!isConfirmed(formData)) return failure(CONFIRM_REQUIRED);
+
+    const operation = readOperation(formData);
+    if (operation !== "disable" && operation !== "enable") {
+      return failure("عملیات نامعتبر است.");
+    }
+
+    const outcome = await changeAccountStatus(actor, {
+      targetId: formData.get("userId"),
+      disabled: operation === "disable",
+    });
+    return finish(outcome);
+  } catch (error) {
+    return mapError(error, "user.account");
   }
 }

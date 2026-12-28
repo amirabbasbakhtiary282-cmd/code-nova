@@ -3,18 +3,12 @@
 // Personal-feature server actions (notes & bookmarks). Guests keep working
 // purely against localStorage; logged-in users get scoped server persistence
 // mirrored to their per-user local store (see progress-sync.tsx).
-import type { Session } from "next-auth";
-import { auth } from "@/auth";
+import { activeAccountId } from "@/server/authz/account";
 import { getRepositories, isRepositoryNotFoundError } from "@/server/repositories";
 import { isValidProgressSlug } from "@/server/services/progress-validation";
 import type { BookmarkKind, LessonNoteRecord } from "@/types";
 
 const MAX_NOTE_LENGTH = 5000;
-
-function sessionUserId(session: Session | null): number | null {
-  const id = Number(session?.user?.id);
-  return Number.isFinite(id) && id > 0 ? id : null;
-}
 
 export interface NoteInput {
   courseSlug: string;
@@ -40,7 +34,7 @@ function sanitizeKind(kind: unknown): BookmarkKind {
 export async function saveNoteAction(raw: NoteInput): Promise<{ synced: boolean; note?: LessonNoteRecord }> {
   const input = sanitizeNoteInput(raw);
   if (!input) return { synced: false };
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return { synced: false };
 
   try {
@@ -54,7 +48,7 @@ export async function saveNoteAction(raw: NoteInput): Promise<{ synced: boolean;
 
 export async function deleteNoteAction(courseSlug: string, lessonSlug: string): Promise<{ synced: boolean }> {
   if (!isValidProgressSlug(courseSlug, 120) || !isValidProgressSlug(lessonSlug, 120)) return { synced: false };
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return { synced: false };
 
   try {
@@ -72,7 +66,7 @@ export async function toggleBookmarkAction(
   kind: unknown,
 ): Promise<{ synced: boolean; active?: boolean }> {
   if (!isValidProgressSlug(courseSlug, 120) || !isValidProgressSlug(lessonSlug, 120)) return { synced: false };
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return { synced: false };
 
   try {
@@ -86,7 +80,7 @@ export async function toggleBookmarkAction(
 
 /** Latest submissions for the logged-in user (cross-user data never returned). */
 export async function listMySubmissionHistory(exerciseSlug?: string, limit?: number) {
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return [];
 
   const safeFilter: { exerciseSlug?: string; limit?: number } = {};
@@ -116,7 +110,7 @@ export async function recordSubmissionAction(raw: {
   if (!isValidProgressSlug(exerciseSlug, 190)) return { synced: false };
   if (!SUBMISSION_STATUSES.has(status)) return { synced: false };
 
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return { synced: false };
 
   let storedStatus = status as "pass" | "fail" | "saved";

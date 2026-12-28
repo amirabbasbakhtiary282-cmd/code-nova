@@ -4,22 +4,16 @@
 // persistence — the attempt is kept in their local progress store. Logged-in
 // users get the attempt re-graded and stored server-side (clientKey makes the
 // write idempotent for double-clicks/retries and guest merges).
-import { auth } from "@/auth";
+import { activeAccountId } from "@/server/authz/account";
 import { getRepositories } from "@/server/repositories";
 import { isRepositoryNotFoundError } from "@/server/repositories";
 import { gradeSubmissionAgainstBank } from "@/server/services/quiz-service";
 import { isValidProgressSlug } from "@/server/services/progress-validation";
-import type { Session } from "next-auth";
 import type { QuizAttemptRecord, QuizGradingResult, QuizType } from "@/types";
 
 const MAX_ANSWERS = 50;
 const MAX_SELECTION = 10;
 const CLIENT_KEY_RE = /^[a-z0-9-]{8,64}$/i;
-
-function sessionUserId(session: Session | null): number | null {
-  const id = Number(session?.user?.id);
-  return Number.isFinite(id) && id > 0 ? id : null;
-}
 
 export interface SubmitQuizInput {
   quizType: QuizType;
@@ -74,7 +68,7 @@ export async function submitQuiz(raw: SubmitQuizInput): Promise<SubmitQuizResult
   });
   if (!graded) return { ok: false, error: "این آزمون پیدا نشد یا پاسخ‌ها معتبر نیستند." };
 
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) {
     // Guest: return the graded result without storing it server-side.
     return { ok: true, result: graded.result, attempt: null, stored: false };
@@ -118,7 +112,7 @@ export interface AttemptFilter {
 }
 
 export async function listMyQuizAttempts(filter?: AttemptFilter): Promise<QuizAttemptRecord[]> {
-  const userId = sessionUserId(await auth());
+  const userId = await activeAccountId();
   if (!userId) return [];
 
   const safe: AttemptFilter = {};

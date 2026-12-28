@@ -12,7 +12,13 @@
 // result to `unauthorized()` / `forbidden()` (pages) or 401/403 JSON (APIs).
 // That keeps the guard unit-testable with a mocked `auth()` (see
 // tests/admin-access.test.ts).
-import { auth } from "@/auth";
+// This module ALSO enforces the account lifecycle (disabled_at): an account
+// that is disabled (or no longer exists) can never obtain admin access, even
+// with a still-valid JWT. The check goes through ./account.ts, which reads
+// the user fresh from the database, so the flip takes effect on the next
+// request. A disabled account is reported as `forbidden` (it is authenticated,
+// it simply may not pass), which callers map to the usual 403 handling.
+import { getActiveAccount } from "./account";
 import { getRepositories } from "@/server/repositories";
 import { can, isAdmin, type AdminPermission } from "./permissions";
 
@@ -50,13 +56,17 @@ export type AdminAccess =
  * callers can choose between a redirect, a 401 page, or a 401 JSON body.
  */
 export async function getAdminAccess(): Promise<AdminAccess> {
-  const session = await auth();
-  const userId = Number(session?.user?.id);
+  const account = await getActiveAccount();
 
-  if (!session?.user || !Number.isInteger(userId) || userId <= 0) {
+  if (account.status === "unauthenticated") {
     return { status: "unauthenticated" };
   }
+  if (account.status === "disabled") {
+    // Authenticated but disabled: deny with the non-admin outcome.
+    return { status: "forbidden", userId: account.userId, roles: [] };
+  }
 
+  const userId = account.account.id;
   const roles = await getRepositories().roles.listRolesForUser(userId);
   if (!isAdmin(roles)) {
     return { status: "forbidden", userId, roles };
@@ -65,8 +75,8 @@ export async function getAdminAccess(): Promise<AdminAccess> {
   return {
     status: "authorized",
     userId,
-    name: session.user.name ?? null,
-    email: session.user.email ?? null,
+    name: account.account.name,
+    email: account.account.email,
     roles,
   };
 }

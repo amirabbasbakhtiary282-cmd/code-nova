@@ -1,88 +1,19 @@
-"use client";
+import { redirect } from "next/navigation";
+import { getActiveAccount } from "@/server/authz/account";
+import { DisabledAccountNotice } from "@/components/auth/disabled-account-notice";
+import ProfileClient from "./profile-client";
 
-import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { Bookmark, BookOpenCheck, Mail, NotebookPen, ShieldCheck, Trophy, UserRound } from "lucide-react";
-import { BrandMark } from "@/components/layout/brand";
-import { PageIntro } from "@/components/layout/page-intro";
-import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button-link";
-import { Card, CardBody, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { computeDashboardStats } from "@/features/gamification/stats";
-import { getLessonsForCourse } from "@/content/courses";
-import { courses } from "@/content/courses/courses";
-import { useUserProgress } from "@/features/progress/hooks";
+// Same boundary as /dashboard: the proxy admits any session, this page
+// confirms the account is enabled before rendering member-only content.
+export const dynamic = "force-dynamic";
 
-export default function ProfilePage() {
-  const { data: session, status } = useSession();
-  const progress = useUserProgress();
-  const stats = computeDashboardStats(progress);
-  const user = session?.user;
-  const courseTitle = (slug: string) => courses.find((course) => course.slug === slug)?.title ?? slug;
-  const lessonTitle = (courseSlug: string, lessonSlug: string) => getLessonsForCourse(courseSlug)?.find((lesson) => lesson.slug === lessonSlug)?.title ?? lessonSlug;
-  const bookmarks = (progress.bookmarks ?? []).filter((item) => item.kind === "bookmark");
-  const notes = progress.notes ?? [];
-
-  if (status === "loading") {
-    return <main className="page-container page-container--narrow"><div className="surface-card h-64 animate-pulse" aria-label="در حال بارگذاری پروفایل" /></main>;
+export default async function ProfilePage() {
+  const access = await getActiveAccount();
+  if (access.status === "unauthenticated") {
+    redirect("/login?callbackUrl=/profile");
   }
-
-  if (!user) {
-    return (
-      <main className="page-container page-container--narrow">
-        <Alert variant="warning">برای مشاهده پروفایل، وارد حساب کاربری خود شو.</Alert>
-        <ButtonLink href="/login" className="mt-4">ورود به حساب</ButtonLink>
-      </main>
-    );
+  if (access.status === "disabled") {
+    return <DisabledAccountNotice />;
   }
-
-  return (
-    <main className="page-container">
-      <PageIntro eyebrow="حساب و یادگیری" title="پروفایل من" description="اطلاعات حساب و خلاصه‌ای از فعالیت واقعی تو در کدنوا." actions={<ButtonLink href="/dashboard" variant="outline" size="sm">رفتن به داشبورد</ButtonLink>} />
-
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <Card className="gradient-card h-fit p-5 text-center sm:p-6">
-          <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl border border-primary/25 bg-primary/10"><BrandMark size={72} /></span>
-          <h2 className="mt-4 text-xl font-extrabold text-foreground">{user.name || "یادگیرنده کدنوا"}</h2>
-          <p className="mt-2 break-all text-xs text-muted-foreground" dir="ltr">{user.email}</p>
-          <Badge variant="success" className="mt-4"><ShieldCheck className="h-3.5 w-3.5" aria-hidden /> حساب فعال</Badge>
-          <div className="mt-6 border-t border-border pt-4 text-right">
-            <p className="flex items-center gap-2 text-xs text-muted-foreground"><UserRound className="h-4 w-4" aria-hidden /> نام نمایشی</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{user.name || "ثبت نشده"}</p>
-            <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground"><Mail className="h-4 w-4" aria-hidden /> ایمیل</p>
-            <p className="mt-1 break-all text-sm text-foreground" dir="ltr">{user.email}</p>
-          </div>
-        </Card>
-
-        <div className="min-w-0 space-y-6">
-          <Card>
-            <CardTitle className="flex items-center gap-2"><BookOpenCheck className="h-4 w-4 text-primary" aria-hidden /> خلاصه یادگیری</CardTitle>
-            <div className="mt-5 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">سطح</p><p className="mt-2 text-2xl font-extrabold text-primary">{stats.activity.level}</p></div>
-              <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">درس کامل‌شده</p><p className="mt-2 text-2xl font-extrabold text-foreground">{stats.activity.lessonsCompleted}</p></div>
-              <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">امتیاز تجربه</p><p className="mt-2 text-2xl font-extrabold text-foreground">{stats.activity.xp}</p></div>
-            </div>
-            <div className="mt-5"><div className="mb-2 flex justify-between text-xs text-muted-foreground"><span>پیشرفت کل مسیر</span><span>{stats.activity.completionPercent}%</span></div><Progress value={stats.activity.completionPercent} label="پیشرفت کل مسیر" /></div>
-          </Card>
-
-          <Card>
-            <CardTitle className="flex items-center gap-2"><Bookmark className="h-4 w-4 text-secondary-accent" aria-hidden /> درس‌های نشانه‌گذاری‌شده</CardTitle>
-            {bookmarks.length > 0 ? <div className="mt-4 grid gap-2 sm:grid-cols-2">{bookmarks.map((item) => <Link key={`${item.courseSlug}:${item.lessonSlug}`} href={`/learn/${item.courseSlug}/${item.lessonSlug}`} className="rounded-xl border border-border p-3 transition-colors hover:border-primary/40"><p className="text-sm font-semibold text-foreground">{lessonTitle(item.courseSlug, item.lessonSlug)}</p><p className="mt-1 text-xs text-muted-foreground">{courseTitle(item.courseSlug)}</p></Link>)}</div> : <CardBody className="mt-3">هنوز درسی را نشانه‌گذاری نکرده‌ای.</CardBody>}
-          </Card>
-
-          <Card>
-            <CardTitle className="flex items-center gap-2"><NotebookPen className="h-4 w-4 text-secondary-accent" aria-hidden /> یادداشت‌های شخصی</CardTitle>
-            {notes.length > 0 ? <div className="mt-4 space-y-3">{notes.map((note) => <Link key={`${note.courseSlug}:${note.lessonSlug}`} href={`/learn/${note.courseSlug}/${note.lessonSlug}`} className="block rounded-xl border border-border p-4 hover:border-primary/40"><p className="text-sm font-semibold text-foreground">{lessonTitle(note.courseSlug, note.lessonSlug)}</p><p className="mt-2 line-clamp-2 text-xs leading-6 text-muted-foreground">{note.body}</p></Link>)}</div> : <CardBody className="mt-3">یادداشتی ذخیره نشده است. از صفحه هر درس می‌توانی اولین یادداشت را بنویسی.</CardBody>}
-          </Card>
-
-          <Card>
-            <CardTitle className="flex items-center gap-2"><Trophy className="h-4 w-4 text-warning" aria-hidden /> آخرین تلاش‌های آزمون</CardTitle>
-            {stats.recentAttempts.length > 0 ? <div className="mt-4 flex flex-wrap gap-2">{stats.recentAttempts.map((attempt, index) => <Badge key={`${attempt.createdAt}-${index}`} variant={attempt.passed ? "success" : "neutral"}>{courseTitle(attempt.courseSlug)} · {attempt.percent}٪</Badge>)}</div> : <CardBody className="mt-3">هنوز آزمونی ثبت نشده است.</CardBody>}
-          </Card>
-        </div>
-      </div>
-    </main>
-  );
+  return <ProfileClient />;
 }

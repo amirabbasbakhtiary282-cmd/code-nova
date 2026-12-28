@@ -127,7 +127,8 @@ npm run db:status     # گزارش اتصال/تعداد migration/تعداد د
 ```
 
 - migrationها در `drizzle-pg/` و ردیابی آن‌ها در `drizzle.__drizzle_migrations`
-  است: `0000_init` (۱۳ جدول) و `0001_quiz_attempts_client_key_per_user`
+  است: `0000_init` (۱۳ جدول)، `0001_quiz_attempts_client_key_per_user`،
+  `0002_account_disabled_at` (ستون `disabled_at` روی `users`)
   (یکتایی `client_key` از حالت global به ترکیب `(user_id, client_key)` تغییر کرد).
 - migrationهای اعمال‌شده ویرایش نمی‌شوند؛ تغییر جدید = فایل جدید در `drizzle-pg/`.
 - روی **سرور واقعی**، هم `DB_AUTO_MIGRATE` و هم `DB_AUTO_SEED` پیش‌فرض خاموش‌اند؛

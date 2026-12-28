@@ -10,7 +10,7 @@ import { can, KNOWN_ROLES, type AdminPermission } from "@/server/authz/permissio
 import type { AuthorizedAdmin } from "@/server/authz/session";
 import { isAssignableRole, type AssignableRole } from "@/server/authz/user-management";
 import { getRepositories } from "@/server/repositories";
-import type { AdminUserMutationResult, AdminUserRow, AdminUserSort } from "@/server/repositories";
+import type { AdminUserMutationResult, AdminUserRow, AdminUserSort, AdminUserStatusFilter } from "@/server/repositories";
 
 export const ADMIN_USERS_PAGE_SIZE = 20;
 const MAX_SEARCH_LENGTH = 100;
@@ -37,13 +37,15 @@ function assertCan(actor: AuthorizedAdmin, permission: AdminPermission): void {
 }
 
 export const ADMIN_USER_SORTS = ["newest", "oldest", "name", "email"] as const satisfies readonly AdminUserSort[];
+export const ADMIN_USER_STATUSES = ["all", "enabled", "disabled"] as const satisfies readonly AdminUserStatusFilter[];
 
 export interface AdminUserListFilters {
   search: string;
   role: string;
   joinedFrom: string;
   joinedTo: string;
-  sort: AdminUserSort;
+  sort: string;
+  status: string;
   page: number;
 }
 
@@ -53,6 +55,7 @@ export interface ParsedAdminUserListQuery {
   role: (typeof KNOWN_ROLES)[number] | null;
   joinedFrom: Date | null;
   joinedTo: Date | null;
+  status: AdminUserStatusFilter;
   page: number;
   pageSize: number;
 }
@@ -111,6 +114,14 @@ export function parseAdminUserListQuery(params: RawSearchParams): ParsedAdminUse
     sort = match as AdminUserSort;
   }
 
+  const statusRaw = firstValue(params.status).trim();
+  let status: AdminUserStatusFilter = "all";
+  if (statusRaw) {
+    const match = (ADMIN_USER_STATUSES as readonly string[]).find((known) => known === statusRaw);
+    if (!match) throw new AdminInputError("وضعیت انتخاب‌شده معتبر نیست.");
+    status = match as AdminUserStatusFilter;
+  }
+
   const pageRaw = firstValue(params.page).trim();
   let page = 1;
   if (pageRaw) {
@@ -118,7 +129,7 @@ export function parseAdminUserListQuery(params: RawSearchParams): ParsedAdminUse
     page = Math.min(Math.max(Number(pageRaw), 1), MAX_PAGE);
   }
 
-  return { search, role, sort, joinedFrom, joinedTo, page, pageSize: ADMIN_USERS_PAGE_SIZE };
+  return { search, role, sort, joinedFrom, joinedTo, status, page, pageSize: ADMIN_USERS_PAGE_SIZE };
 }
 
 /** Validates a user id coming from a URL or form. Never trusts raw strings. */
@@ -149,6 +160,7 @@ export async function listAdminUsers(actor: AuthorizedAdmin, params: RawSearchPa
     sort: query.sort,
     joinedFrom: query.joinedFrom,
     joinedTo: query.joinedTo,
+    status: query.status,
     page: query.page,
     pageSize: query.pageSize,
   });
@@ -219,4 +231,45 @@ export async function changeUserRole(
     if (!changed) return "این کاربر از قبل همین وضعیت نقش را داشت؛ تغییری ایجاد نشد.";
     return input.grant ? `نقش ${label} به کاربر داده شد.` : `نقش ${label} از کاربر گرفته شد.`;
   });
+}
+
+const ACCOUNT_STATUS_DENIAL_MESSAGES: Record<Extract<AdminUserMutationResult, { ok: false }>["reason"], string> = {
+  not_found: "کاربر پیدا نشد.",
+  not_assignable: "این عملیات روی این حساب مجاز نیست.",
+  self_action: "نمی‌توانید وضعیت حساب خودتان را تغییر دهید؛ برای جلوگیری از قفل‌شدن حساب، از مدیر دیگری بخواهید.",
+  last_active_admin: "این کاربر آخرین مدیر فعال سیستم است؛ ابتدا مدیر دیگری تعیین یا فعال کنید.",
+};
+
+/**
+ * Disables or re-enables an account. The target id is validated; the actor is
+ * taken from the session only; the decision (no self-lockout, last enabled
+ * admin) is made inside the repository transaction with the shared advisory
+ * lock, and both success and denial are audited there.
+ */
+export async function changeAccountStatus(
+  actor: AuthorizedAdmin,
+  input: { targetId: unknown; disabled: boolean },
+): Promise<AdminUserChangeOutcome> {
+  assertCan(actor, "admin:users:manage");
+  const targetId = parseUserId(input.targetId);
+  const result = await getRepositories().adminUsers.setAccountDisabled({
+    actorId: actor.userId,
+    targetId,
+    disabled: input.disabled,
+  });
+  if (!result.ok) {
+    return { ok: false, reason: result.reason, message: ACCOUNT_STATUS_DENIAL_MESSAGES[result.reason] };
+  }
+  return {
+    ok: true,
+    changed: result.changed,
+    user: result.user,
+    message: input.disabled
+      ? result.changed
+        ? "حساب غیرفعال شد؛ این کاربر دیگر نمی‌تواند وارد شود یا از امکانات استفاده کند."
+        : "این حساب از قبل غیرفعال بود؛ تغییری ایجاد نشد."
+      : result.changed
+        ? "حساب دوباره فعال شد؛ کاربر می‌تواند وارد شود."
+        : "این حساب از قبل فعال بود؛ تغییری ایجاد نشد.",
+  };
 }

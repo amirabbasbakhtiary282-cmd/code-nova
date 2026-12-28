@@ -8,6 +8,7 @@ export interface UserFilterValues {
   from: string;
   to: string;
   sort: string;
+  status: string;
 }
 
 /**
@@ -17,7 +18,7 @@ export interface UserFilterValues {
  */
 export function UserFilters({ values }: { values: UserFilterValues }) {
   return (
-    <form method="get" action="/admin/users" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] xl:items-end">
+    <form method="get" action="/admin/users" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr_auto] xl:items-end">
       <Input
         name="q"
         type="search"
@@ -36,6 +37,16 @@ export function UserFilters({ values }: { values: UserFilterValues }) {
           <option value="learner">زبان‌آموز</option>
           <option value="mentor">مربی</option>
           <option value="admin">مدیر</option>
+        </select>
+      </div>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="status" className="text-sm font-semibold text-foreground">
+          وضعیت حساب
+        </label>
+        <select id="status" name="status" defaultValue={values.status || "all"} className="field">
+          <option value="all">همه حساب‌ها</option>
+          <option value="enabled">فعال</option>
+          <option value="disabled">غیرفعال</option>
         </select>
       </div>
       <Input name="from" type="date" label="عضویت از تاریخ" defaultValue={values.from} dir="ltr" />
