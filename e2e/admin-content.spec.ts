@@ -39,10 +39,11 @@ test.describe("admin content studio", () => {
       await createForm.getByRole("button", { name: "ساخت پیش‌نویس درس" }).click();
       await expect(admin.page.getByText("پیش‌نویس درس ساخته شد")).toBeVisible({ timeout: 15_000 });
 
-      // The draft is listed as «پیش‌نویس» and the public lesson page 404s.
+      // The draft is listed as «پیش‌نویس» and the public lesson page 404s
+      // (desktop table is the visible view; scope to it).
       await admin.page.goto(`/admin/content/lessons?q=${slug}`);
-      await expect(admin.page.getByText(slug, { exact: false }).first()).toBeVisible();
-      await expect(admin.page.getByText("پیش‌نویس").first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText(slug)).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText("پیش‌نویس").first()).toBeVisible();
       const hiddenResponse = await admin.page.goto(`/learn/html-basics/${slug}`);
       expect(hiddenResponse?.status()).toBe(404);
 
@@ -81,12 +82,12 @@ test.describe("admin content studio", () => {
       await expect(admin.page.getByRole("heading", { name: "محتوای آموزشی" })).toBeVisible();
 
       await admin.page.goto("/admin/content/lessons?q=what-is-html");
-      await expect(admin.page.getByText("what-is-html").first()).toBeVisible();
-      await expect(admin.page.getByRole("link", { name: "ویرایش" }).first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText("what-is-html").first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByRole("link", { name: "ویرایش" }).first()).toBeVisible();
 
       await admin.page.goto("/admin/content/exercises?q=what-is-html");
-      await expect(admin.page.getByText("what-is-html").first()).toBeVisible();
-      await expect(admin.page.getByRole("link", { name: "ویرایش" }).first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText("what-is-html").first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByRole("link", { name: "ویرایش" }).first()).toBeVisible();
     } finally {
       await admin.context.close();
     }

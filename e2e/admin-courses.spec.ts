@@ -39,10 +39,11 @@ test.describe("admin courses", () => {
       await admin.page.getByRole("button", { name: "ساخت دوره پیش‌نویس" }).click();
       await expect(admin.page.getByText("دوره پیش‌نویس ساخته شد")).toBeVisible({ timeout: 15_000 });
 
-      // The new draft is listed in admin as «پیش‌نویس».
+      // The new draft is listed in admin as «پیش‌نویس» (desktop table is the visible view;
+      // the stacked cards stay display:none but remain in the DOM, so scope to the table).
       await admin.page.goto(`/admin/courses?q=${slug}`);
-      await expect(admin.page.getByText(slug, { exact: false })).toBeVisible();
-      await expect(admin.page.getByText("پیش‌نویس").first()).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText(slug)).toBeVisible();
+      await expect(admin.page.getByRole("table").getByText("پیش‌نویس").first()).toBeVisible();
 
       // … and it is NOT on the public catalog.
       await admin.page.goto("/courses");
@@ -78,8 +79,8 @@ test.describe("admin courses", () => {
   test("the courses list is real and searchable; learners are refused", async ({ browser }) => {
     const admin = await adminContext(browser);
     try {
-      // Seeded catalog is visible with real data.
-      await expect(admin.page.getByText("HTML از صفر")).toBeVisible();
+      // Seeded catalog is visible with real data (scoped to the desktop table).
+      await expect(admin.page.getByRole("table").getByText("HTML از صفر")).toBeVisible();
 
       // Search narrows the table.
       await admin.page.goto("/admin/courses?q=html");
