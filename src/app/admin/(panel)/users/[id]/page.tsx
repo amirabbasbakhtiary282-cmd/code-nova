@@ -4,8 +4,8 @@ import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageIntro } from "@/components/layout/page-intro";
 import { ConfirmAction } from "@/components/admin/users/confirm-action";
-import { formatJoinDate, RoleBadges } from "@/components/admin/users/user-badges";
-import { changeUserRoleAction } from "../actions";
+import { formatJoinDate, RoleBadges, StatusBadge } from "@/components/admin/users/user-badges";
+import { changeAccountStatusAction, changeUserRoleAction } from "../actions";
 import { requireAdminPermission } from "@/server/authz/session";
 import { AdminInputError, getAdminUser } from "@/server/services/admin-users";
 import { RepositoryUnsupportedError } from "@/server/repositories";
@@ -33,6 +33,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   const isSelf = user.id === actor.userId;
   const holdsMentor = user.roles.includes("mentor");
   const holdsAdmin = user.roles.includes("admin");
+  const isDisabled = user.disabledAt !== null;
   const selfReason = "این عملیات روی حساب خودتان مجاز نیست؛ برای جلوگیری از قفل‌شدن حساب، از مدیر دیگری بخواهید.";
 
   return (
@@ -66,6 +67,17 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
               <div>
                 <dt className="text-xs font-semibold text-muted-foreground">نقش‌ها</dt>
                 <dd className="mt-1"><RoleBadges roles={user.roles} /></dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-muted-foreground">وضعیت حساب</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-2">
+                  <StatusBadge disabledAt={user.disabledAt} />
+                  {isDisabled ? (
+                    <span className="text-xs text-muted-foreground">
+                      از تاریخ {formatJoinDate(user.disabledAt as Date)} غیرفعال شده است.
+                    </span>
+                  ) : null}
+                </dd>
               </div>
             </dl>
           </CardBody>
@@ -106,6 +118,31 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
                 confirmLabel={holdsAdmin ? "تأیید و گرفتن نقش" : "تأیید و افزودن نقش"}
                 danger={holdsAdmin}
                 disabledReason={isSelf && holdsAdmin ? selfReason : undefined}
+              />
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>وضعیت حساب</CardTitle>
+              <CardBody className="mt-1">
+                غیرفعال‌سازی جلوی ورود و استفاده از تمام امکانات حساب را می‌گیرد؛ نشست‌های فعال بلافاصله از کار می‌افتند و رمز عبور حفظ می‌شود. حساب دوباره قابل فعال‌سازی است. حذف دائمی حساب در این مرحله انجام نمی‌شود.
+              </CardBody>
+            </CardHeader>
+            <div className="flex flex-col gap-5">
+              <ConfirmAction
+                action={changeAccountStatusAction}
+                fields={{ userId: String(user.id), operation: isDisabled ? "enable" : "disable" }}
+                triggerLabel={isDisabled ? "فعال‌سازی حساب" : "غیرفعال‌سازی حساب"}
+                title={isDisabled ? "فعال‌سازی حساب" : "غیرفعال‌سازی حساب"}
+                description={
+                  isDisabled
+                    ? `حساب «${user.name}» دوباره فعال می‌شود و کاربر می‌تواند وارد شود.`
+                    : `حساب «${user.name}» غیرفعال می‌شود: ورود ممکن نیست و نشست‌های فعال از کار می‌افتند. آخرین مدیر فعال سیستم قابل غیرفعال‌سازی نیست.`
+                }
+                confirmLabel={isDisabled ? "تأیید و فعال‌سازی" : "تأیید و غیرفعال‌سازی"}
+                danger={!isDisabled}
+                disabledReason={isSelf && !isDisabled ? selfReason : undefined}
               />
             </div>
           </Card>

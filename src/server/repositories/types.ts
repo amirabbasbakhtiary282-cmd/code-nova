@@ -63,6 +63,8 @@ export interface UserRecord {
   name: string;
   email: string;
   passwordHash: string;
+  /** NULL = account enabled; a timestamp marks when an admin disabled it. */
+  disabledAt: Date | null;
   createdAt: Date;
 }
 
@@ -195,6 +197,9 @@ export interface AdminRepository {
 /** Sort orders the admin list supports. Anything else is rejected before the query. */
 export type AdminUserSort = "newest" | "oldest" | "name" | "email";
 
+/** Status filter for the admin user list. `all` applies no predicate. */
+export type AdminUserStatusFilter = "all" | "enabled" | "disabled";
+
 export interface AdminUserListQuery {
   /** Presentation order. Each value maps to a fixed ORDER BY in the repository. */
   sort: AdminUserSort;
@@ -206,6 +211,8 @@ export interface AdminUserListQuery {
   joinedFrom: Date | null;
   /** Exclusive upper bound on the membership date (UTC day end), or null. */
   joinedTo: Date | null;
+  /** Enabled/disabled account filter; `all` (default) matches both. */
+  status: AdminUserStatusFilter;
   page: number;
   pageSize: number;
 }
@@ -215,6 +222,8 @@ export interface AdminUserRow {
   name: string;
   email: string;
   roles: string[];
+  /** NULL = the account is enabled; a timestamp marks when it was disabled. */
+  disabledAt: Date | null;
   createdAt: Date;
 }
 
@@ -242,6 +251,14 @@ export interface AdminUserRepository {
   listUsers(query: AdminUserListQuery): Promise<AdminUserListResult>;
   getUser(userId: number): Promise<AdminUserRow | null>;
   grantOrRevokeRole(input: { actorId: number; targetId: number; role: string; grant: boolean }): Promise<AdminUserMutationResult>;
+  /**
+   * Disables (disabled=true) or re-enables (disabled=false) an account by
+   * setting/clearing users.disabled_at. Denied to self-actions and to the
+   * last enabled administrator; both are audited. An already-disabled account
+   * being disabled again (or an already-enabled one re-enabled) is an
+   * idempotent no-op with changed=false and writes no audit row.
+   */
+  setAccountDisabled(input: { actorId: number; targetId: number; disabled: boolean }): Promise<AdminUserMutationResult>;
 }
 
 export interface AppRepositories {

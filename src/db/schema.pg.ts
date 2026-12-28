@@ -21,6 +21,10 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  // NULL = the account is enabled (default for every existing row). A
+  // timestamp marks when an admin disabled the account; clearing it re-enables.
+  // Never shown to non-admins; never used as a "soft delete" marker.
+  disabledAt: timestamp("disabled_at", { withTimezone: true, mode: "date" }),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 });
 

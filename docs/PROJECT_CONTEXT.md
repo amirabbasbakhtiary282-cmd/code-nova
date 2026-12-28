@@ -5,8 +5,9 @@
 > merged PRs #10 and #11. Where a claim is based on a doc, it is cross-checked
 > against the implementation — and deviations are called out.
 >
-> **Branch at audit time:** `arena/96b70f60-code-nova` at merge commit
-> `b44c43f` (= `main` HEAD, the merge commit of PR #11, head `394b1dc`).
+> **Branch:** `arena/96b70f60-code-nova` at `b44c43f` (= `main` HEAD, merge of
+> PR #11) plus Stage 0 docs and the Stage 1.1 account-lifecycle implementation
+> (this branch, delivered together in PR #12 per owner's instruction).
 > **Constraint reminder:** Render Auto Deploy is OFF; no deployment, no
 > production migration/seed/SQL, no production-data access in this stage.
 
@@ -70,6 +71,7 @@ src/server/repositories/index.ts  ← ONLY place the driver is chosen (getReposi
 - **Public pages**: landing, courses list, course/lesson views, exercises, lab, dashboard, profile, login, register.
 - **Admin — Phase 1 (PR #10)**: server-guarded `/admin` subtree; `robots: noindex`; RTL `401/403` pages; real dashboard `getOverviewStats()` (COUNTs, **never fabricated zeros**); modular nav; `GET /api/admin/overview` (401/403/200/500); transparent placeholders for every not-yet-built module.
 - **Admin — Phase 2 (PR #11)**: `/admin/users` real list (server-side search, role/date filters, allowlisted sort `newest|oldest|name|email`, 20/page pagination); `/admin/users/[id]` details (no password/token columns ever returned); grant/revoke `mentor`/`admin` via confirmed Server Actions; **race-safe** writes (one transaction + `pg_advisory_xact_lock`); self-action & last-admin guards; full **audit_logs** (non-sensitive meta only); API re-checks permission; actor id from session, never the form.
+- **Admin — Stage 1.1 (this branch)**: account lifecycle — `users.disabled_at` (nullable, NULL = enabled); login rejected for disabled accounts (indistinguishable from other failures); **every** server-side account check (`getActiveAccount` in `src/server/authz/account.ts`) re-reads the user from the DB on each request, so an existing session dies on the next request and re-enabling restores access with no token surgery; `/dashboard` + `/profile` render a dedicated Persian «حساب شما غیرفعال شده است» notice; `/api/progress*` answer 403 `account_disabled`; admin **disable/enable** with confirmation, race-safe writes (same advisory lock), `self_action` + `last_active_admin` (enabled-admins-only counting) guards, audit rows (`admin.user.account.disable|enable` + `admin.user.denied`); list gained a `status` filter (`all|enabled|disabled`), a status badge column, and the REST list accepts `?status=` (400 on unknown values).
 
 ### Placeholders (transparent, no fake data)
 - `/admin/courses`, `/admin/content`, `/admin/blog`, `/admin/reports`, `/admin/security`, `/admin/settings` — all render `<AdminPlaceholder>` describing exactly what is not built and what the next step is. They are NOT faking functionality.
@@ -83,7 +85,7 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 
 | Table | Key columns | Relationships |
 |---|---|---|
-| `users` | id (identity), name, email (unique), password_hash, created_at | 1→N user_roles, enrollments, lesson_progress, submissions, quiz_attempts, submission_history, lesson_notes, lesson_bookmarks, audit_logs(→user_id) |
+| `users` | id (identity), name, email (unique), password_hash, **disabled_at** (nullable tstz; NULL = enabled), created_at | 1→N user_roles, enrollments, lesson_progress, submissions, quiz_attempts, submission_history, lesson_notes, lesson_bookmarks, audit_logs(→user_id) |
 | `user_roles` | (user_id, role) unique | FK → users (cascade). **`role` is free text** (`learner|mentor|admin` today; future roles reserved). |
 | `courses` | slug (unique), title, published, order_index, lesson_count, duration_minutes, runner_availability, prerequisite_course_slugs(JSON), next_course_slug, final_project(JSON) | 1→N lessons, exercises, enrollments |
 | `lessons` | (course_id, slug) unique | FK → courses, lessons; referenced by quiz_attempts (set null) |
@@ -97,7 +99,7 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 | `lesson_bookmarks` | (user_id, course_slug, lesson_slug, kind) unique | kind `bookmark|favorite` |
 | `audit_logs` | user_id, action, meta(JSON), created_at | actor only; never PII |
 
-**Migrations:** `drizzle-pg/` = `0000_init` + `0001_quiz_attempts_client_key_per_user`. `drizzle-kit check` is **clean** (no drift). SQLite legacy migrations live in `drizzle/` and are not used at runtime.
+**Migrations:** `drizzle-pg/` = `0000_init` + `0001_quiz_attempts_client_key_per_user` + `0002_account_disabled_at` (additive, reversible; existing rows stay enabled). Legacy `drizzle/` = `0000_init`…`0004_account_disabled_at` (kept in parity). `drizzle-kit check` is **clean** on both dialects. The legacy SQLite→Postgres import maps users explicitly, so it needs no change: imported rows get `disabled_at = NULL` (enabled).
 
 **PostgreSQL parity contract:** `schema.pg.ts` is a 1:1 logical mirror of `schema.ts` (legacy) so the SQLite→Postgres import (`scripts/import-sqlite-to-postgres.ts`) is lossless and every repository query is a straight port. JSON is kept in `text` columns (byte-compatible; moving to `jsonb` is a separate behaviour-visible migration).
 
@@ -109,7 +111,8 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 
 **RBAC (`src/server/authz/`):**
 - *Pure policy* (`permissions.ts`): `normalizeRoles` (lowercase/trim/dedupe, drops blanks), `isAdmin`, `can(roles, permission)`. Deny-by-default: only `admin` maps to `ADMIN_PERMISSIONS`; `learner`, `mentor`, and reserved future roles (`super_admin`, `content_manager`, `instructor`, `moderator`, `analyst`) grant **nothing**.
-- *Session guard* (`session.ts`): `getAdminAccess()` takes **no role argument** — reads the verified session, then `user_roles` fresh from DB every call. `requireAdminAccess()` (throws `Unauthenticated/Forbidden`) and `requireAdminPermission(perm)` for fine-grained checks inside Server Actions/services.
+- *Session guard* (`session.ts`): `getAdminAccess()` takes **no role argument**. It resolves the account via `account.ts → getActiveAccount()` (session → user row from DB): a verified session whose account no longer exists is `unauthenticated`; a **disabled** account is `forbidden`; otherwise roles are read fresh from `user_roles` per request. `requireAdminAccess()` / `requireAdminPermission(perm)` unchanged for call sites.
+- *Account guard* (`account.ts`): the shared "is this session's account usable?" check for non-admin surfaces too — `/api/progress*` (403 `account_disabled`), feature Server Actions (treated as guests), member pages `/dashboard` + `/profile` (server-gated, RTL disabled-notice).
 - *User-management policy* (`user-management.ts`): only `mentor`/`admin` are assignable; `self_action` and `last_active_admin` denials; no-op grants report `changed:false` (no audit).
 
 **First admin:** created manually by an operator via the review-only SQL in `docs/ADMIN.md` (never executed in the repo). There is **no self-service** path and **no public role-change API**.
@@ -135,12 +138,12 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`) | **PASS** |
 | `npm run lint` (`eslint .`) | **PASS** |
-| `npm test` (Vitest, embedded PGlite, 27 files) | **PASS — 221/221** |
+| `npm test` (Vitest, embedded PGlite, 28 files) | **PASS — 250/250** (221 baseline + 29 account-lifecycle) |
 | `npm run qa:content` | **PASS** (10 courses, 82 lessons, 164 exercises) |
 | `npm run qa:quizzes` | **PASS** (10 courses, 82 quizzes, 296 questions) |
 | `npm run qa:db` | **PASS** (migrate + idempotent seed + re-seed survival) |
 | `npm run qa:db:pg` | **PASS** (same on PGlite) |
-| `npx drizzle-kit check --config=drizzle.config.pg.ts` | **PASS** (no drift) |
+| `npx drizzle-kit check --config=drizzle.config.pg.ts` / `--config=drizzle.config.json` | **PASS** both dialects (no drift) |
 | `npm run build` (Next 16 + Turbopack) | **PASS** (18 routes; no DB at build time) |
 | `npm run e2e` (Playwright) | **BLOCKED in this sandbox** (browser binaries require the Playwright CDN, which is network-blocked here). CI installs chromium/firefox/webkit and runs all 4 specs (`admin-access`, `admin-users`, `flows`, `responsive`). Per PR #11/CI: Chromium/Firefox/WebKit all pass; `flows.spec.ts` (Monaco lab) is **intermittently flaky** and was not skipped. |
 
@@ -154,7 +157,7 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 
 1. **`better-sqlite3` needs a native build.** `npm ci` must compile it (node-gyp → downloads node headers). In a network-restricted environment without headers it fails unless installed with `--ignore-scripts`. The legacy import (`npm run db:import`) and `repositories.legacy-sqlite.test.ts` depend on the compiled binary (the latter `skipIf(!sqliteLoadable)` so it self-skips). **Runtime is unaffected** (PGlite is the test engine). Risk: the SQLite→Postgres **import has not been run against a live DB** and remains a documented rollback path only.
 2. **`user_roles.role` is free text (no enum/CHECK).** A typo'd role is silently inert; adding a *privileged* future role requires a code mapping in `permissions.ts` (by design, deny-by-default). **Fine-grained RBAC** (`content_manager` ≠ `users` admin) has no data model yet.
-3. **No account status column.** Account disable/enable and hard-delete were **deliberately deferred** (PR #11 scope cut). Login/session read no `disabled_at`, so disabling an account today is impossible without a migration.
+3. ~~**No account status column.**~~ **Resolved (Stage 1.1).** `users.disabled_at` added; login/session enforce it. Remaining: **permanent account deletion** is still unimplemented (would need its own reviewed migration and cascading decisions), and disabled accounts keep valid JWTs until expiry — access is cut server-side on the next request, which is the intended design.
 4. **No index on `user_roles(role)` alone.** Role-filtered admin lists use the existing `(user_id, role)` index via `EXISTS`. A dedicated role index needs its own reviewed migration (PR #11 note).
 5. **CSP uses `unsafe-inline`** (script + style). Nonce-based CSP is the documented next hardening step (`next.config.ts`, `docs/SECURITY.md`).
 6. **Flaky lab E2E** (`flows.spec.ts`, Monaco) — pre-existing, environment/timing related.
@@ -171,7 +174,9 @@ Nova AI intelligence engine, Nova Blog + social features, project/portfolio/cert
 - **TL;SA via `DB_SSL`/`DB_SSL_CA`/`DB_SSL_REJECT_UNAUTHORIZED` only.** URL `sslmode` can *request* TLS but cannot disable verification or replace the SSL object (`stripSslParams`). Verification is ON unless the literal `"false"`.
 - **Production needs `DATABASE_URL`.** No silent embedded fallback in production.
 - **Audit log = non-sensitive meta only.** Never write email/name/password material to `audit_logs`.
-- **Race-safe admin writes.** One transaction + `pg_advisory_xact_lock`; keep `self_action`/`last_active_admin` guards; audit both successes and denials inside the same transaction.
+- **Race-safe admin writes.** One transaction + `pg_advisory_xact_lock`; keep `self_action`/`last_active_admin` guards (the disable variant counts only **enabled** admins); audit both successes and denials inside the same transaction.
+- **Account status is DB-fresh, never a token claim.** Every protected surface re-checks `users.disabled_at` per request (`getActiveAccount`). Keep `/api/admin/*` out of the edge proxy; keep `authInterrupts: true`.
+- **Nonexistent account ⇒ unauthenticated.** A session whose user row is gone is no longer identity — do not resurrect the old forbidden mapping.
 - **Local-first progress.** Guest→account merge must keep completion dates; snapshot cache must avoid re-parse on identical raw strings (the prior crash fix).
 - **No fake functionality.** No fabricated success states, no placeholder analytics, no "real-looking" numbers. Placeholders (`AdminPlaceholder`) must state clearly what is absent.
 - **RTL + offline-first design.** Logical-property spacing, `dir="rtl"` document, `dir="ltr"` for code, `@fontsource` fonts (no external font CDNs), premium glass/gradient aesthetic, light + dark.

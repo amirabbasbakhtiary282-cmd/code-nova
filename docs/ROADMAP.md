@@ -14,9 +14,11 @@
    threshold; heuristic lab checker only — isolated runner still ⏳)
 7. Admin panel — Phase 1 (stats, modular nav, server-side RBAC, placeholders)
    ✅ and Phase 2 (user management: list, role grant/revoke, audit, race-safe)
-   ✅ (PR #10 + #11; see `docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
+   ✅ (PR #10 + #11) and Stage 1.1 (account lifecycle: enable/disable with
+   login/session enforcement, race-safe + audited) ✅
+   (`docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
    Remaining modules (courses/content/blog/reports/security/settings CRUD,
-   account disable/delete) are still placeholders ⏳.
+   permanent account deletion) are still placeholders ⏳.
 8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
 9. Additional public pages: pricing, about, blog, roadmap, faq, contact,

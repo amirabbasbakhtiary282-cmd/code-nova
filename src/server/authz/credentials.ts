@@ -20,8 +20,13 @@ export interface AuthenticatedAccount {
 
 /**
  * Returns the account when the email/password pair is valid. Every failure
- * (unknown email, wrong password) returns null, so the response never reveals
- * which one applied.
+ * (unknown email, wrong password, disabled account) returns null, so the
+ * response never reveals which one applied.
+ *
+ * A disabled account pays the same bcrypt work and gets the same generic
+ * null as any other failure — it is NOT distinguishable from "wrong password".
+ * The bcrypt compare always runs, even for disabled accounts, so timing does
+ * not leak the disabled bit either.
  */
 export async function authenticateCredentials(email: string, password: string): Promise<AuthenticatedAccount | null> {
   if (!email || !password) return null;
@@ -35,6 +40,7 @@ export async function authenticateCredentials(email: string, password: string): 
 
   const passwordOk = await compare(password, user.passwordHash).catch(() => false);
   if (!passwordOk) return null;
+  if (user.disabledAt) return null;
 
   return { id: user.id, name: user.name, email: user.email };
 }

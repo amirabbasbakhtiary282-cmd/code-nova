@@ -109,7 +109,7 @@ describe("evaluateRoleChange", () => {
 describe("parseAdminUserListQuery", () => {
   it("accepts an empty query with safe defaults", () => {
     const parsed = parseAdminUserListQuery({});
-    expect(parsed).toEqual({ search: "", role: null, sort: "newest", joinedFrom: null, joinedTo: null, page: 1, pageSize: 20 });
+    expect(parsed).toEqual({ search: "", role: null, sort: "newest", joinedFrom: null, joinedTo: null, status: "all", page: 1, pageSize: 20 });
   });
 
   it("accepts only allowlisted sort orders and never falls back silently", () => {

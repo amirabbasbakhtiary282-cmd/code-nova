@@ -58,6 +58,7 @@ describe("listUsers: search, filters and pagination", () => {
     sort: "newest" as const,
     search: "",
     role: null,
+    status: "all" as const,
     joinedFrom: null,
     joinedTo: null,
     page: 1,
@@ -160,7 +161,7 @@ describe("listUsers: search, filters and pagination", () => {
     await seed();
     const result = await repos.adminUsers.listUsers(baseQuery);
     for (const row of result.items) {
-      expect(Object.keys(row).sort()).toEqual(["createdAt", "email", "id", "name", "roles"]);
+      expect(Object.keys(row).sort()).toEqual(["createdAt", "disabledAt", "email", "id", "name", "roles"]);
     }
   });
 });

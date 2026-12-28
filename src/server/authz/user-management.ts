@@ -73,3 +73,52 @@ export function evaluateRoleChange(input: RoleChangeInput): UserMutationDecision
 
   return { allowed: true, changed: true };
 }
+
+export type AccountStatusDenial = "self_action" | "last_active_admin";
+
+export type AccountStatusDecision =
+  | { allowed: false; reason: AccountStatusDenial }
+  | { allowed: true; changed: boolean };
+
+export interface AccountStatusInput {
+  actorId: number;
+  targetId: number;
+  targetRoles: readonly string[];
+  /** Current disabled state of the target (NULL = enabled). */
+  targetDisabledAt: Date | null;
+  /** Number of currently ENABLED accounts that hold the admin role (including the target when enabled). */
+  enabledAdminCount: number;
+  /** true = disable, false = enable. */
+  disabled: boolean;
+}
+
+/**
+ * Account-disable rules:
+ *  - a change is only meaningful when the state actually flips; otherwise the
+ *    call succeeds with changed=false and no audit entry is written;
+ *  - an actor cannot disable their own account (prevents self lockout);
+ *  - the last enabled administrator cannot be disabled: an admin account that
+ *    is already disabled no longer counts towards keeping the panel usable;
+ *  - re-enabling has no denial rule.
+ */
+export function evaluateAccountStatus(input: AccountStatusInput): AccountStatusDecision {
+  if (!input.disabled) {
+    // Enabling: a no-op when the account is already enabled; always allowed.
+    return { allowed: true, changed: input.targetDisabledAt !== null };
+  }
+
+  // Disabling — no-op when already disabled (checked before any lockout rule).
+  if (input.targetDisabledAt !== null) {
+    return { allowed: true, changed: false };
+  }
+
+  if (input.actorId === input.targetId) {
+    return { allowed: false, reason: "self_action" };
+  }
+
+  if (hasRole(input.targetRoles, ADMIN_ROLE) && input.enabledAdminCount <= 1) {
+    return { allowed: false, reason: "last_active_admin" };
+  }
+
+  return { allowed: true, changed: true };
+}

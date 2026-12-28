@@ -25,6 +25,7 @@ function hrefFor(filters: UserFilterValues, page: number): string {
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/admin/users?${query}` : "/admin/users";
@@ -41,6 +42,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     from: firstValue(params.from).trim(),
     to: firstValue(params.to).trim(),
     sort: firstValue(params.sort).trim(),
+    status: firstValue(params.status).trim(),
   };
 
   let list: AdminUserListPage | null = null;

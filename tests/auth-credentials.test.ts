@@ -47,7 +47,7 @@ describe("login with the current schema", () => {
   });
 });
 
-describe("schema: no account-status column is required", () => {
+describe("schema: account status is the only lifecycle column", () => {
   it("the users table has exactly the columns of the shipped migrations", async () => {
     const db = await getPgDb();
     const rows = await db.execute(
@@ -58,6 +58,6 @@ describe("schema: no account-status column is required", () => {
       column_name: string;
     }[];
     const columns = list.map((row) => row.column_name);
-    expect(columns).toEqual(["created_at", "email", "id", "name", "password_hash"]);
+    expect(columns).toEqual(["created_at", "disabled_at", "email", "id", "name", "password_hash"]);
   });
 });

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { AdminUserRow } from "@/server/repositories";
-import { formatJoinDate, RoleBadges } from "./user-badges";
+import { formatJoinDate, RoleBadges, StatusBadge } from "./user-badges";
 
 /**
  * Users as a table on wide screens and as stacked cards on small ones. Both
@@ -22,8 +22,9 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
                 </p>
               </div>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <RoleBadges roles={user.roles} />
+              <StatusBadge disabledAt={user.disabledAt} />
             </div>
             <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>
@@ -38,13 +39,14 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
       </div>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-border md:block">
-        <table className="w-full min-w-[46rem] text-start text-sm">
+        <table className="w-full min-w-[52rem] text-start text-sm">
           <thead className="bg-surface-elevated text-xs font-semibold text-muted-foreground">
             <tr>
               <th scope="col" className="px-4 py-3 text-start">شناسه</th>
               <th scope="col" className="px-4 py-3 text-start">نام</th>
               <th scope="col" className="px-4 py-3 text-start">ایمیل</th>
               <th scope="col" className="px-4 py-3 text-start">نقش‌ها</th>
+              <th scope="col" className="px-4 py-3 text-start">وضعیت</th>
               <th scope="col" className="px-4 py-3 text-start">تاریخ عضویت</th>
               <th scope="col" className="px-4 py-3 text-start">
                 <span className="sr-only">عملیات</span>
@@ -58,6 +60,7 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
                 <td className="max-w-[12rem] truncate px-4 py-3 font-semibold text-foreground">{user.name}</td>
                 <td className="max-w-[16rem] truncate px-4 py-3 text-muted-foreground" dir="ltr">{user.email}</td>
                 <td className="px-4 py-3"><RoleBadges roles={user.roles} /></td>
+                <td className="px-4 py-3"><StatusBadge disabledAt={user.disabledAt} /></td>
                 <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatJoinDate(user.createdAt)}</td>
                 <td className="px-4 py-3 text-end">
                   <Link

@@ -157,3 +157,78 @@ test.describe("administrator", () => {
     }
   });
 });
+
+test.describe("account lifecycle", () => {
+  /** Opens the learner's detail page as the admin and runs the status toggle with confirmation. */
+  async function toggleAccountStatus(adminPage: Page, learnerEmail: string, trigger: string, confirm: string) {
+    await adminPage.goto(`/admin/users?q=${encodeURIComponent(learnerEmail)}`);
+    await adminPage.getByRole("table").getByRole("link", { name: /جزئیات/ }).first().click();
+    await expect(adminPage).toHaveURL(/\/admin\/users\/\d+$/);
+    await adminPage.getByRole("button", { name: trigger }).click();
+    const dialog = adminPage.getByRole("dialog", { name: trigger });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: confirm }).click();
+  }
+
+  test("an administrator can disable and re-enable a learner account", async ({ browser }) => {
+    const learner = await registerLearner(browser, "lifecycle");
+    const admin = await adminContext(browser);
+    try {
+      await toggleAccountStatus(admin.page, learner.email, "غیرفعال‌سازی حساب", "تأیید و غیرفعال‌سازی");
+      await expect(admin.page.getByText("حساب غیرفعال شد", { exact: false })).toBeVisible();
+
+      // The account cannot sign in anymore (generic error, as for any failure).
+      await learner.context.close();
+      const fresh = await browser.newContext();
+      const freshPage = await fresh.newPage();
+      await signIn(freshPage, learner.email, PASSWORD, "/dashboard");
+      await expect(freshPage.getByText("ایمیل یا رمز عبور اشتباه است.")).toBeVisible({ timeout: 15_000 });
+      await expect(freshPage).toHaveURL(/\/login/);
+      await fresh.close();
+
+      // Re-enabling restores normal access.
+      await toggleAccountStatus(admin.page, learner.email, "فعال‌سازی حساب", "تأیید و فعال‌سازی");
+      await expect(admin.page.getByText("حساب دوباره فعال شد", { exact: false })).toBeVisible();
+
+      const restored = await browser.newContext();
+      const restoredPage = await restored.newPage();
+      await signIn(restoredPage, learner.email, PASSWORD, "/dashboard");
+      await expect(restoredPage).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+      await restored.close();
+    } finally {
+      await learner.context.close().catch(() => undefined);
+      await admin.context.close();
+    }
+  });
+
+  test("a disabled learner's existing session is rejected on the next request", async ({ browser }) => {
+    const learner = await registerLearner(browser, "sessioncut");
+    const admin = await adminContext(browser);
+    try {
+      // Sanity: the session works before the disable.
+      await learner.page.goto("/dashboard");
+      await expect(learner.page).toHaveURL(/\/dashboard/);
+
+      await toggleAccountStatus(admin.page, learner.email, "غیرفعال‌سازی حساب", "تأیید و غیرفعال‌سازی");
+      await expect(admin.page.getByText("حساب غیرفعال شد", { exact: false })).toBeVisible();
+
+      // The very same session, with no sign-out, now sees the disabled notice instead of the app.
+      await learner.page.goto("/dashboard");
+      await expect(
+        learner.page.getByRole("heading", { name: "حساب شما غیرفعال شده است" }),
+      ).toBeVisible();
+
+      // Member APIs answer JSON 403, never data.
+      const api = await learner.page.request.get("/api/progress");
+      expect(api.status()).toBe(403);
+      expect((await api.json()).error).toBe("account_disabled");
+
+      // Re-enable so the shared E2E database ends in the enabled state.
+      await toggleAccountStatus(admin.page, learner.email, "فعال‌سازی حساب", "تأیید و فعال‌سازی");
+      await expect(admin.page.getByText("حساب دوباره فعال شد", { exact: false })).toBeVisible();
+    } finally {
+      await learner.context.close();
+      await admin.context.close();
+    }
+  });
+});

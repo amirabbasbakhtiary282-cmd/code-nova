@@ -23,7 +23,7 @@
    - `/admin/reports` — read-only analytics from existing `COUNT`s; **no fabricated numbers**.
    - `/admin/security` — recent `audit_logs` viewer (non-sensitive meta only).
    - `/admin/settings` — read-only config/health summary (`probePgDb`).
-2. **Account lifecycle** (currently deferred): reviewed migration adding `disabled_at`; login/session must honor it; admin **disable/enable** + (carefully scoped) **delete** with `last_active_admin`/self-action guards and audit rows.
+2. ~~**Account lifecycle**~~ ✅ **Done (Stage 1.1):** reviewed migration `drizzle-pg/0002_account_disabled_at.sql` adds nullable `users.disabled_at` (NULL = enabled); login and every server-side account check reject disabled accounts; admin **disable/enable** UI with confirmation, race-safe writes (advisory lock), `self_action` + `last_active_admin` guards and audit rows. **Still deferred:** permanent account deletion (own review).
 3. **RBAC hardening** (decision needed from owner — see `PROJECT_CONTEXT §8` & §9):
    - Optional fine-grained roles (separate `admin:users` vs `admin:content`) — requires a data-model + migration decision.
    - Dedicated `user_roles(role)` index as a separate, reviewed migration.
@@ -31,7 +31,7 @@
 5. **E2E coverage**: extend `e2e/admin-users.spec.ts` for courses/content/security flows; de-flake the intermittent `flows.spec.ts` Monaco test or isolate it.
 6. **Hardening**: nonce-based CSP (remove `unsafe-inline`), and verify audit-log retention/rotation.
 
-**Exit criteria:** every admin nav item is real or an explicit, accurate placeholder; account lifecycle works; full RBAC audit trail; E2E green on CI (chromium/firefox/webkit).
+**Exit criteria:** every admin nav item is real or an explicit, accurate placeholder; account lifecycle works (✅ done); full RBAC audit trail; E2E green on CI (chromium/firefox/webkit).
 
 ---
 

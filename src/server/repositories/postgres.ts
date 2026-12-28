@@ -55,6 +55,7 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     name: row.name,
     email: row.email,
     passwordHash: row.passwordHash,
+    disabledAt: row.disabledAt ?? null,
     createdAt: row.createdAt,
   };
 }
