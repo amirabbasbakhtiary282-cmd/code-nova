@@ -37,7 +37,7 @@ test.describe("admin courses", () => {
       await admin.page.getByLabel("توضیح کوتاه دوره").fill("توضیح کافی برای دوره آزمایشی مدیریت‌شده در e2e");
       await admin.page.getByRole("spinbutton", { name: "مدت تقریبی (دقیقه)" }).fill("45");
       await admin.page.getByRole("button", { name: "ساخت دوره پیش‌نویس" }).click();
-      await expect(admin.page.getByText("دوره پیش‌نویس ساخته شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "دوره پیش‌نویس ساخته شد" })).toBeVisible({ timeout: 15_000 });
 
       // The new draft is listed in admin as «پیش‌نویس» (desktop table is the visible view;
       // the stacked cards stay display:none but remain in the DOM, so scope to the table).
@@ -55,7 +55,7 @@ test.describe("admin courses", () => {
       const dialog = admin.page.getByRole("dialog", { name: "انتشار دوره" });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "انتشار", exact: true }).click();
-      await expect(admin.page.getByText("دوره منتشر شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "دوره منتشر شد" })).toBeVisible({ timeout: 15_000 });
 
       // Now visible publicly.
       await admin.page.goto("/courses");
@@ -67,7 +67,7 @@ test.describe("admin courses", () => {
       const unpublish = admin.page.getByRole("dialog", { name: "لغو انتشار دوره" });
       await expect(unpublish).toBeVisible();
       await unpublish.getByRole("button", { name: "لغو انتشار", exact: true }).click();
-      await expect(admin.page.getByText("دوره از انتشار خارج شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "دوره از انتشار خارج شد" })).toBeVisible({ timeout: 15_000 });
 
       await admin.page.goto("/courses");
       await expect(admin.page.getByText(title)).toHaveCount(0);

@@ -23,7 +23,7 @@ export function CreateLessonForm({ courses }: { courses: CourseOption[] }) {
   );
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" aria-label="ساخت پیش‌نویس درس">
+    <form id="create-lesson-form" action={formAction} className="flex flex-col gap-4" aria-label="ساخت پیش‌نویس درس">
       <input type="hidden" name="confirm" value="yes" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
@@ -84,7 +84,7 @@ export function CreateExerciseForm({ courses }: { courses: CourseOption[] }) {
   const firstCourse = courses[0]?.slug ?? "html-basics";
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" aria-label="ساخت پیش‌نویس تمرین">
+    <form id="create-exercise-form" action={formAction} className="flex flex-col gap-4" aria-label="ساخت پیش‌نویس تمرین">
       <input type="hidden" name="confirm" value="yes" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">

@@ -32,12 +32,12 @@ test.describe("admin content studio", () => {
     const title = `درس آزمایشی ${slug.slice(-6)}`;
     try {
       // Create the draft through the real form (no API shortcuts).
-      const createForm = admin.page.getByRole("form", { name: "ساخت پیش‌نویس درس" });
+      const createForm = admin.page.locator("#create-lesson-form");
       await createForm.getByLabel("دوره").selectOption("html-basics");
       await createForm.getByRole("textbox", { name: "شناسه درس (slug)" }).fill(slug);
       await createForm.getByRole("textbox", { name: "عنوان درس" }).fill(title);
       await createForm.getByRole("button", { name: "ساخت پیش‌نویس درس" }).click();
-      await expect(admin.page.getByText("پیش‌نویس درس ساخته شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "پیش‌نویس درس ساخته شد" })).toBeVisible({ timeout: 15_000 });
 
       // The draft is listed as «پیش‌نویس» and the public lesson page 404s
       // (desktop table is the visible view; scope to it).
@@ -53,7 +53,7 @@ test.describe("admin content studio", () => {
       const dialog = admin.page.getByRole("dialog", { name: "انتشار درس" });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "انتشار", exact: true }).click();
-      await expect(admin.page.getByText("درس منتشر شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "درس منتشر شد" })).toBeVisible({ timeout: 15_000 });
 
       // Now visible publicly.
       const visible = await admin.page.goto(`/learn/html-basics/${slug}`);
@@ -66,7 +66,7 @@ test.describe("admin content studio", () => {
       const unpublish = admin.page.getByRole("dialog", { name: "لغو انتشار درس" });
       await expect(unpublish).toBeVisible();
       await unpublish.getByRole("button", { name: "لغو انتشار", exact: true }).click();
-      await expect(admin.page.getByText("درس از انتشار خارج شد")).toBeVisible({ timeout: 15_000 });
+      await expect(admin.page.getByRole("status").filter({ hasText: "درس از انتشار خارج شد" })).toBeVisible({ timeout: 15_000 });
 
       const gone = await admin.page.goto(`/learn/html-basics/${slug}`);
       expect(gone?.status()).toBe(404);
