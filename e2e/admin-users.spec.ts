@@ -3,8 +3,7 @@ import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from "./support/e2e-admin";
 import { waitForFormHydration } from "./support/hydration";
 
 // Admin user management in a real browser: guest, normal user and administrator,
-// direct URL and direct API access, role changes with confirmation, the
-// disable/enable flow and its effect on an existing learner session.
+// direct URL and direct API access, role changes with confirmation.
 
 const PASSWORD = "e2e-learner-password";
 
@@ -129,47 +128,16 @@ test.describe("administrator", () => {
     }
   });
 
-  test("cannot change their own admin role or status (controls explain why)", async ({ browser }) => {
+  test("cannot change their own admin role (control explains why)", async ({ browser }) => {
     const admin = await adminContext(browser);
     try {
       await admin.page.goto(`/admin/users?q=${encodeURIComponent(E2E_ADMIN_EMAIL)}`);
       await admin.page.getByRole("table").getByRole("link", { name: /جزئیات/ }).first().click();
       await expect(admin.page.getByRole("button", { name: "گرفتن نقش مدیر" })).toBeDisabled();
-      await expect(admin.page.getByRole("button", { name: "غیرفعال‌سازی حساب" })).toBeDisabled();
       await expect(
         admin.page.getByText("این عملیات روی حساب خودتان مجاز نیست", { exact: false }).first(),
       ).toBeVisible();
     } finally {
-      await admin.context.close();
-    }
-  });
-
-  test("disabling an account blocks its next login and revokes its open session", async ({ browser }) => {
-    const learner = await registerLearner(browser, "disable");
-    const admin = await adminContext(browser);
-    try {
-      expect((await learner.page.request.get("/api/progress")).status()).toBe(200);
-
-      await admin.page.goto(`/admin/users?q=${encodeURIComponent(learner.email)}`);
-      await admin.page.getByRole("table").getByRole("link", { name: /جزئیات/ }).first().click();
-      await admin.page.getByRole("button", { name: "غیرفعال‌سازی حساب" }).click();
-      await admin.page.getByRole("dialog", { name: "غیرفعال‌سازی حساب" }).getByRole("button", { name: "تأیید و غیرفعال‌سازی" }).click();
-      await expect(admin.page.getByText("حساب کاربر غیرفعال شد", { exact: false })).toBeVisible();
-
-      // The learner's existing JWT no longer resolves to an active account.
-      expect((await learner.page.request.get("/api/progress")).status()).toBe(401);
-
-      // A fresh login with the correct password is refused with the generic message.
-      const fresh = await browser.newContext();
-      const freshPage = await fresh.newPage();
-      try {
-        await signIn(freshPage, learner.email, PASSWORD);
-        await expect(freshPage.getByText("ایمیل یا رمز عبور اشتباه است.")).toBeVisible();
-      } finally {
-        await fresh.close();
-      }
-    } finally {
-      await learner.context.close();
       await admin.context.close();
     }
   });

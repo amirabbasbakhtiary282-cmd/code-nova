@@ -1,8 +1,8 @@
-import NextAuth, { type Session } from "next-auth";
+import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { headers } from "next/headers";
 import { authConfig, isSecureCookiesEnabled } from "@/auth.config";
-import { authenticateCredentials, isActiveAccount } from "@/server/authz/credentials";
+import { authenticateCredentials } from "@/server/authz/credentials";
 
 function forwardedPublicOrigin(requestHeaders: Headers): string | undefined {
   const protocol = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
@@ -52,7 +52,7 @@ async function requestAuthConfig(request?: Request) {
         async authorize(credentials) {
           const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : "";
           const password = typeof credentials?.password === "string" ? credentials.password : "";
-          // Wrong password, unknown email and disabled account all yield null.
+          // Wrong password and unknown email both yield null.
           const account = await authenticateCredentials(email, password);
           if (!account) return null;
           return { id: String(account.id), name: account.name, email: account.email };
@@ -62,20 +62,4 @@ async function requestAuthConfig(request?: Request) {
   };
 }
 
-const nextAuth = NextAuth(requestAuthConfig);
-
-export const { handlers, signIn, signOut } = nextAuth;
-
-/**
- * The application's session reader. Wraps Auth.js `auth()` so that a session
- * whose account has been disabled (or deleted) resolves to null everywhere:
- * pages, route handlers, server actions and the admin guard. The JWT cookie
- * itself cannot be revoked, so this per-request account check is what makes
- * disabling take effect immediately.
- */
-export async function auth(): Promise<Session | null> {
-  const session = await nextAuth.auth();
-  const userId = Number(session?.user?.id);
-  if (!session?.user || !(await isActiveAccount(userId))) return null;
-  return session;
-}
+export const { handlers, auth, signIn, signOut } = NextAuth(requestAuthConfig);

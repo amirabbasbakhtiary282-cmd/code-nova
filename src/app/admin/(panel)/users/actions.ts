@@ -24,7 +24,6 @@ import {
   AdminInputError,
   AdminPermissionError,
   changeUserRole,
-  changeUserStatus,
   type AdminUserChangeOutcome,
 } from "@/server/services/admin-users";
 import { getRepositories, RepositoryUnsupportedError } from "@/server/repositories";
@@ -94,28 +93,5 @@ export async function changeUserRoleAction(
     return finish(outcome);
   } catch (error) {
     return mapError(error, "user.role");
-  }
-}
-
-export async function changeUserStatusAction(
-  _previous: AdminUserActionState,
-  formData: FormData,
-): Promise<AdminUserActionState> {
-  try {
-    const actor = await requireAdminPermission("admin:users:manage");
-    if (!isConfirmed(formData)) return failure(CONFIRM_REQUIRED);
-
-    const operation = formData.get("operation");
-    if (operation !== "disable" && operation !== "enable") {
-      return failure("عملیات نامعتبر است.");
-    }
-
-    const outcome = await changeUserStatus(actor, {
-      targetId: formData.get("userId"),
-      disable: operation === "disable",
-    });
-    return finish(outcome);
-  } catch (error) {
-    return mapError(error, "user.status");
   }
 }

@@ -37,20 +37,10 @@ export interface RoleChangeInput {
   actorId: number;
   targetId: number;
   targetRoles: readonly string[];
-  targetDisabled: boolean;
   role: string;
   grant: boolean;
-  /** Number of accounts that are both admin and NOT disabled, right now. */
-  activeAdminCount: number;
-}
-
-export interface StatusChangeInput {
-  actorId: number;
-  targetId: number;
-  targetRoles: readonly string[];
-  targetDisabled: boolean;
-  disable: boolean;
-  activeAdminCount: number;
+  /** Number of accounts that currently hold the admin role. */
+  adminCount: number;
 }
 
 /**
@@ -60,8 +50,7 @@ export interface StatusChangeInput {
  *  - a no-op (granting a held role, revoking a missing one) is allowed and
  *    reports changed=false so the caller writes no audit entry;
  *  - an admin cannot revoke their own admin role (prevents accidental lockout);
- *  - the last ACTIVE admin cannot lose the admin role. Disabled admins do not
- *    count: they cannot use the panel anyway.
+ *  - the last admin cannot lose the admin role.
  */
 export function evaluateRoleChange(input: RoleChangeInput): UserMutationDecision {
   if (!isAssignableRole(input.role)) {
@@ -77,32 +66,7 @@ export function evaluateRoleChange(input: RoleChangeInput): UserMutationDecision
     if (input.actorId === input.targetId) {
       return { allowed: false, reason: "self_action" };
     }
-    const targetIsActiveAdmin = hasRole(input.targetRoles, ADMIN_ROLE) && !input.targetDisabled;
-    if (targetIsActiveAdmin && input.activeAdminCount <= 1) {
-      return { allowed: false, reason: "last_active_admin" };
-    }
-  }
-
-  return { allowed: true, changed: true };
-}
-
-/**
- * Account status rules:
- *  - disabling yourself is refused (prevents accidental lockout);
- *  - disabling the last ACTIVE admin is refused;
- *  - enabling and re-enabling are always allowed; a no-op reports changed=false.
- */
-export function evaluateStatusChange(input: StatusChangeInput): UserMutationDecision {
-  if (input.targetDisabled === input.disable) {
-    return { allowed: true, changed: false };
-  }
-
-  if (input.disable) {
-    if (input.actorId === input.targetId) {
-      return { allowed: false, reason: "self_action" };
-    }
-    const targetIsActiveAdmin = hasRole(input.targetRoles, ADMIN_ROLE) && !input.targetDisabled;
-    if (targetIsActiveAdmin && input.activeAdminCount <= 1) {
+    if (hasRole(input.targetRoles, ADMIN_ROLE) && input.adminCount <= 1) {
       return { allowed: false, reason: "last_active_admin" };
     }
   }

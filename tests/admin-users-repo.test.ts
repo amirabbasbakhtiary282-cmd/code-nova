@@ -1,13 +1,11 @@
 // Integration tests for the admin user-management repository against the real
 // (embedded PostgreSQL) database: list filters, pagination, transactional role
-// and status changes, the last-active-admin rule under concurrency, audit rows,
-// and the account-status checks used by login and every session read.
+// changes, the last-admin rule under concurrency and audit rows.
 import { hash } from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPgDb } from "@/db/pg";
 import * as schema from "@/db/schema.pg";
-import { authenticateCredentials, isActiveAccount } from "@/server/authz/credentials";
 import { getRepositories } from "@/server/repositories";
 import type { AppRepositories } from "@/server/repositories";
 
@@ -73,7 +71,6 @@ describe("listUsers: search, filters and pagination", () => {
     expect(result.items.map((row) => row.id)).toEqual([sara.id, ali.id, zahra.id].sort((a, b) => b - a));
     const zahraRow = result.items.find((row) => row.id === zahra.id);
     expect(zahraRow?.roles).toEqual(["learner", "mentor"]);
-    expect(zahraRow?.disabledAt).toBeNull();
   });
 
   it("sorts by name and email ascending, with id as the stable tiebreak", async () => {
@@ -163,7 +160,7 @@ describe("listUsers: search, filters and pagination", () => {
     await seed();
     const result = await repos.adminUsers.listUsers(baseQuery);
     for (const row of result.items) {
-      expect(Object.keys(row).sort()).toEqual(["createdAt", "disabledAt", "email", "id", "name", "roles"]);
+      expect(Object.keys(row).sort()).toEqual(["createdAt", "email", "id", "name", "roles"]);
     }
   });
 });
@@ -284,88 +281,14 @@ describe("grantOrRevokeRole", () => {
   });
 });
 
-describe("setDisabled and account status", () => {
-  it("disables an account: the login is refused and the session check fails", async () => {
-    const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
-    const learner = await makeUser("Learner", "learner@example.test", ["learner"], "correct-horse-battery");
-    expect(await authenticateCredentials(learner.email, "correct-horse-battery")).not.toBeNull();
-    expect(await isActiveAccount(learner.id)).toBe(true);
-
-    const result = await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: true });
-    expect(result.ok && result.changed).toBe(true);
-
-    expect(await authenticateCredentials(learner.email, "correct-horse-battery")).toBeNull();
-    expect(await isActiveAccount(learner.id)).toBe(false);
-    expect((await repos.users.findById(learner.id))?.disabledAt).not.toBeNull();
-
-    const audit = (await auditRows()).find((row) => row.action === "admin.user.status.disable");
-    expect(audit?.userId).toBe(admin.id);
-    expect(JSON.parse(audit?.meta ?? "{}")).toEqual({ targetUserId: learner.id });
-  });
-
-  it("re-enables an account and restores login", async () => {
-    const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
-    const learner = await makeUser("Learner", "learner@example.test", ["learner"], "correct-horse-battery");
-    await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: true });
-    const result = await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: false });
-    expect(result.ok && result.changed).toBe(true);
-    expect(await authenticateCredentials(learner.email, "correct-horse-battery")).not.toBeNull();
-    expect(await isActiveAccount(learner.id)).toBe(true);
-  });
-
-  it("disabling an already disabled account is a no-op with no audit row", async () => {
-    const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
-    const learner = await makeUser("Learner", "learner@example.test");
-    await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: true });
-    const again = await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: true });
-    expect(again.ok && again.changed).toBe(false);
-    expect((await auditRows()).filter((row) => row.action === "admin.user.status.disable")).toHaveLength(1);
-  });
-
-  it("refuses to disable yourself", async () => {
-    const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
-    await makeUser("Other Admin", "other@example.test", ["admin"]);
-    const result = await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: admin.id, disable: true });
-    expect(result).toEqual({ ok: false, reason: "self_action" });
-    expect(await isActiveAccount(admin.id)).toBe(true);
-  });
-
-  it("refuses to disable the last active admin (another admin acting)", async () => {
-    const first = await makeUser("Admin A", "a@example.test", ["admin"]);
-    const second = await makeUser("Admin B", "b@example.test", ["admin"]);
-    const disableSecond = await repos.adminUsers.setDisabled({ actorId: first.id, targetId: second.id, disable: true });
-    expect(disableSecond.ok && disableSecond.changed).toBe(true);
-
-    // Only A remains active. B's stale actor tries to disable A.
-    const disableFirst = await repos.adminUsers.setDisabled({ actorId: second.id, targetId: first.id, disable: true });
-    expect(disableFirst).toEqual({ ok: false, reason: "last_active_admin" });
-    expect(await isActiveAccount(first.id)).toBe(true);
-  });
-
-  it("returns not_found for a missing account", async () => {
-    const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
-    expect(await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: 999_999, disable: true })).toEqual({
-      ok: false,
-      reason: "not_found",
-    });
-  });
-
-  it("isActiveAccount is false for invalid or unknown ids", async () => {
-    expect(await isActiveAccount(0)).toBe(false);
-    expect(await isActiveAccount(-5)).toBe(false);
-    expect(await isActiveAccount(999_999)).toBe(false);
-  });
-});
-
 describe("audit trail hygiene", () => {
   it("never stores emails, names or password material in audit meta", async () => {
     const admin = await makeUser("Admin", "admin@example.test", ["admin"]);
     const learner = await makeUser("Learner", "learner@example.test");
     await repos.adminUsers.grantOrRevokeRole({ actorId: admin.id, targetId: learner.id, role: "mentor", grant: true });
-    await repos.adminUsers.setDisabled({ actorId: admin.id, targetId: learner.id, disable: true });
 
     const rows = (await auditRows()).filter((row) => row.action.startsWith("admin.user."));
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.length).toBeGreaterThanOrEqual(1);
     for (const row of rows) {
       expect(row.meta ?? "").not.toMatch(/@|password|hash/i);
     }

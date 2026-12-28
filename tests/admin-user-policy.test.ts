@@ -1,6 +1,7 @@
 // Pure policy tests for admin user management (no database, no session).
+// Account enable/disable is intentionally out of scope for this phase.
 import { describe, expect, it } from "vitest";
-import { evaluateRoleChange, evaluateStatusChange, isAssignableRole } from "@/server/authz/user-management";
+import { evaluateRoleChange, isAssignableRole } from "@/server/authz/user-management";
 import {
   AdminInputError,
   parseAdminUserListQuery,
@@ -37,8 +38,7 @@ describe("evaluateRoleChange", () => {
     actorId: ACTOR,
     targetId: OTHER,
     targetRoles: ["learner"],
-    targetDisabled: false,
-    activeAdminCount: 2,
+    adminCount: 2,
   };
 
   it("grants an assignable role that the target does not hold", () => {
@@ -68,13 +68,13 @@ describe("evaluateRoleChange", () => {
 
   it("lets an admin revoke another admin while another active admin remains", () => {
     expect(
-      evaluateRoleChange({ ...base, targetRoles: ["learner", "admin"], role: "admin", grant: false, activeAdminCount: 2 }),
+      evaluateRoleChange({ ...base, targetRoles: ["learner", "admin"], role: "admin", grant: false, adminCount: 2 }),
     ).toEqual({ allowed: true, changed: true });
   });
 
   it("refuses to revoke the last active admin", () => {
     expect(
-      evaluateRoleChange({ ...base, targetRoles: ["admin"], role: "admin", grant: false, activeAdminCount: 1 }),
+      evaluateRoleChange({ ...base, targetRoles: ["admin"], role: "admin", grant: false, adminCount: 1 }),
     ).toEqual({ allowed: false, reason: "last_active_admin" });
   });
 
@@ -87,22 +87,9 @@ describe("evaluateRoleChange", () => {
         targetRoles: ["admin"],
         role: "admin",
         grant: false,
-        activeAdminCount: 3,
+        adminCount: 3,
       }),
     ).toEqual({ allowed: false, reason: "self_action" });
-  });
-
-  it("does not count a disabled admin as an active admin (revoking it is safe)", () => {
-    expect(
-      evaluateRoleChange({
-        ...base,
-        targetRoles: ["admin"],
-        targetDisabled: true,
-        role: "admin",
-        grant: false,
-        activeAdminCount: 1,
-      }),
-    ).toEqual({ allowed: true, changed: true });
   });
 
   it("allows an admin to drop their own non-admin role", () => {
@@ -115,60 +102,6 @@ describe("evaluateRoleChange", () => {
         role: "mentor",
         grant: false,
       }),
-    ).toEqual({ allowed: true, changed: true });
-  });
-});
-
-describe("evaluateStatusChange", () => {
-  const base = {
-    actorId: ACTOR,
-    targetId: OTHER,
-    targetRoles: ["learner"],
-    targetDisabled: false,
-    activeAdminCount: 2,
-  };
-
-  it("disables an ordinary active account", () => {
-    expect(evaluateStatusChange({ ...base, disable: true })).toEqual({ allowed: true, changed: true });
-  });
-
-  it("re-enables a disabled account", () => {
-    expect(evaluateStatusChange({ ...base, targetDisabled: true, disable: false })).toEqual({
-      allowed: true,
-      changed: true,
-    });
-  });
-
-  it("reports no-ops for an unchanged state", () => {
-    expect(evaluateStatusChange({ ...base, disable: false })).toEqual({ allowed: true, changed: false });
-    expect(evaluateStatusChange({ ...base, targetDisabled: true, disable: true })).toEqual({
-      allowed: true,
-      changed: false,
-    });
-  });
-
-  it("refuses to disable yourself", () => {
-    expect(evaluateStatusChange({ ...base, targetId: ACTOR, disable: true })).toEqual({
-      allowed: false,
-      reason: "self_action",
-    });
-  });
-
-  it("refuses to disable the last active admin", () => {
-    expect(
-      evaluateStatusChange({ ...base, targetRoles: ["admin"], disable: true, activeAdminCount: 1 }),
-    ).toEqual({ allowed: false, reason: "last_active_admin" });
-  });
-
-  it("allows disabling an admin while another active admin exists", () => {
-    expect(
-      evaluateStatusChange({ ...base, targetRoles: ["admin"], disable: true, activeAdminCount: 2 }),
-    ).toEqual({ allowed: true, changed: true });
-  });
-
-  it("allows re-enabling an admin even when they are the only one (restores access)", () => {
-    expect(
-      evaluateStatusChange({ ...base, targetRoles: ["admin"], targetDisabled: true, disable: false, activeAdminCount: 0 }),
     ).toEqual({ allowed: true, changed: true });
   });
 });

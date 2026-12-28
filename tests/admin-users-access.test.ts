@@ -11,9 +11,8 @@ import { getPgDb } from "@/db/pg";
 import * as schema from "@/db/schema.pg";
 import { getRepositories } from "@/server/repositories";
 import type { AppRepositories } from "@/server/repositories";
-import { isActiveAccount } from "@/server/authz/credentials";
 import { GET } from "@/app/api/admin/users/route";
-import { changeUserRoleAction, changeUserStatusAction } from "@/app/admin/(panel)/users/actions";
+import { changeUserRoleAction } from "@/app/admin/(panel)/users/actions";
 import type { AdminUserActionState } from "@/components/admin/users/action-state";
 
 const { authMock, revalidatePathMock } = vi.hoisted(() => ({
@@ -211,7 +210,7 @@ describe("Server Action: change user role", () => {
         operation: "grant",
         confirm: "yes",
         actorId: String(target.id),
-        disabledAt: "2000-01-01",
+        status: "disabled",
         roles: "admin",
       }),
     );
@@ -255,21 +254,6 @@ describe("Server Action: change user role", () => {
     expect(await rolesOf(other.id)).toContain("admin");
   });
 
-  it("admin: the last active admin cannot revoke their own admin role even with another admin present but disabled", async () => {
-    const admin = await makeUser("Admin", ["admin"]);
-    const other = await makeUser("Other Admin", ["admin"]);
-    const db = await getPgDb();
-    await db.execute(sql`update users set disabled_at = now() where id = ${other.id}`);
-    signInAs(admin.id);
-    // `other` is disabled, so `admin` is the only active admin: self-revocation is refused.
-    const result = await changeUserRoleAction(
-      IDLE,
-      form({ userId: String(admin.id), role: "admin", operation: "revoke", confirm: "yes" }),
-    );
-    expect(result.status).toBe("error");
-    expect(await rolesOf(admin.id)).toContain("admin");
-  });
-
   it("does not leak database internals: unexpected failures get a generic message", async () => {
     const admin = await makeUser("Admin", ["admin"]);
     const target = await makeUser("Target");
@@ -290,59 +274,6 @@ describe("Server Action: change user role", () => {
       spy.mockRestore();
       consoleSpy.mockRestore();
     }
-  });
-});
-
-describe("Server Action: change account status", () => {
-  it("guest: refused before any write", async () => {
-    signOut();
-    const target = await makeUser("Target");
-    const result = await changeUserStatusAction(IDLE, form({ userId: String(target.id), operation: "disable", confirm: "yes" }));
-    expect(result.status).toBe("error");
-    expect(await isActiveAccount(target.id)).toBe(true);
-  });
-
-  it("normal user: cannot disable anyone (forged request)", async () => {
-    const learner = await makeUser("Learner");
-    const target = await makeUser("Target");
-    signInAs(learner.id);
-    const result = await changeUserStatusAction(IDLE, form({ userId: String(target.id), operation: "disable", confirm: "yes" }));
-    expect(result).toEqual({ status: "error", message: "دسترسی مدیریت ندارید." });
-    expect(await isActiveAccount(target.id)).toBe(true);
-    expect(await auditCount("admin.user.status.disable")).toBe(0);
-  });
-
-  it("admin: disables an account (audited) and the account stops being active", async () => {
-    const admin = await makeUser("Admin", ["admin"]);
-    const target = await makeUser("Target");
-    signInAs(admin.id);
-    const result = await changeUserStatusAction(IDLE, form({ userId: String(target.id), operation: "disable", confirm: "yes" }));
-    expect(result.status).toBe("success");
-    expect(result.message).toContain("نشست‌های فعلی او دیگر معتبر نیستند");
-    expect(await isActiveAccount(target.id)).toBe(false);
-    expect(await auditCount("admin.user.status.disable")).toBe(1);
-  });
-
-  it("admin: cannot disable themselves", async () => {
-    const admin = await makeUser("Admin", ["admin"]);
-    await makeUser("Second Admin", ["admin"]);
-    signInAs(admin.id);
-    const result = await changeUserStatusAction(IDLE, form({ userId: String(admin.id), operation: "disable", confirm: "yes" }));
-    expect(result.status).toBe("error");
-    expect(await isActiveAccount(admin.id)).toBe(true);
-  });
-
-  it("admin: unconfirmed and unknown-operation requests are refused", async () => {
-    const admin = await makeUser("Admin", ["admin"]);
-    const target = await makeUser("Target");
-    signInAs(admin.id);
-    expect((await changeUserStatusAction(IDLE, form({ userId: String(target.id), operation: "disable" }))).message).toBe(
-      "عملیات تأیید نشده است.",
-    );
-    expect((await changeUserStatusAction(IDLE, form({ userId: String(target.id), operation: "ban", confirm: "yes" }))).message).toBe(
-      "عملیات نامعتبر است.",
-    );
-    expect(await isActiveAccount(target.id)).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { AdminUserRow } from "@/server/repositories";
-import { formatJoinDate, RoleBadges, StatusBadge } from "./user-badges";
+import { formatJoinDate, RoleBadges } from "./user-badges";
 
 /**
  * Users as a table on wide screens and as stacked cards on small ones. Both
@@ -21,7 +21,6 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
                   {user.email}
                 </p>
               </div>
-              <StatusBadge disabled={user.disabledAt !== null} />
             </div>
             <div className="mt-3">
               <RoleBadges roles={user.roles} />
@@ -47,7 +46,6 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
               <th scope="col" className="px-4 py-3 text-start">ایمیل</th>
               <th scope="col" className="px-4 py-3 text-start">نقش‌ها</th>
               <th scope="col" className="px-4 py-3 text-start">تاریخ عضویت</th>
-              <th scope="col" className="px-4 py-3 text-start">وضعیت</th>
               <th scope="col" className="px-4 py-3 text-start">
                 <span className="sr-only">عملیات</span>
               </th>
@@ -61,7 +59,6 @@ export function UserTable({ users }: { users: AdminUserRow[] }) {
                 <td className="max-w-[16rem] truncate px-4 py-3 text-muted-foreground" dir="ltr">{user.email}</td>
                 <td className="px-4 py-3"><RoleBadges roles={user.roles} /></td>
                 <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatJoinDate(user.createdAt)}</td>
-                <td className="px-4 py-3"><StatusBadge disabled={user.disabledAt !== null} /></td>
                 <td className="px-4 py-3 text-end">
                   <Link
                     href={`/admin/users/${user.id}`}

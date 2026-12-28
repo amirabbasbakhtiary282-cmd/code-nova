@@ -22,10 +22,6 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
-  // Account status. NULL = active (every existing row stays active after the
-  // migration). Set by an admin; a disabled account cannot sign in and its
-  // existing sessions stop resolving to a user (see src/auth.ts).
-  disabledAt: timestamp("disabled_at", { withTimezone: true, mode: "date" }),
 });
 
 export const userRoles = pgTable(
@@ -38,11 +34,7 @@ export const userRoles = pgTable(
     role: text("role").notNull().default("learner"), // 'learner' | 'mentor' | 'admin'
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
-  (t) => [
-    uniqueIndex("user_roles_user_role_idx").on(t.userId, t.role),
-    // Admin user list filters by role; the unique index above leads with user_id.
-    index("user_roles_role_idx").on(t.role),
-  ],
+  (t) => [uniqueIndex("user_roles_user_role_idx").on(t.userId, t.role)],
 );
 
 export const courses = pgTable("courses", {

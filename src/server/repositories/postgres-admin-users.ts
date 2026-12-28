@@ -3,7 +3,7 @@
 // Concurrency model for every write:
 //   1. one transaction;
 //   2. a transaction-scoped advisory lock (ADMIN_GUARD_LOCK) that serializes
-//      all admin-role / account-status writes, so two admins demoting each
+//      all admin-role writes, so two admins demoting each
 //      other at the same moment cannot both pass the "last active admin" check;
 //   3. the target row and the active-admin count are read INSIDE the lock;
 //   4. the pure policy decides, the write and its audit_logs row commit
@@ -11,12 +11,12 @@
 //
 // Every query is parameterized by Drizzle. The free-text search is escaped
 // for LIKE, so user input can never change the shape of the SQL.
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { getPgDb } from "@/db/pg";
 import type { AppPgDatabase } from "@/db/pg-types";
 import * as schema from "@/db/schema.pg";
 import { ADMIN_ROLE, normalizeRoles } from "@/server/authz/permissions";
-import { evaluateRoleChange, evaluateStatusChange, isAssignableRole } from "@/server/authz/user-management";
+import { evaluateRoleChange, isAssignableRole } from "@/server/authz/user-management";
 import type {
   AdminUserListQuery,
   AdminUserListResult,
@@ -57,7 +57,6 @@ function toRow(user: schema.UserRow, roles: readonly string[]): AdminUserRow {
     email: user.email,
     roles: sortRoles(normalizeRoles([...roles])),
     createdAt: user.createdAt,
-    disabledAt: user.disabledAt ?? null,
   };
 }
 
@@ -83,20 +82,17 @@ async function loadUser(db: AppPgDatabase, userId: number): Promise<AdminUserRow
   return toRow(user, roles);
 }
 
-/** Accounts that are admin and not disabled. Must be read inside the lock. */
-async function countActiveAdmins(db: AppPgDatabase): Promise<number> {
+/** Accounts that hold the admin role. Must be read inside the lock. */
+async function countAdmins(db: AppPgDatabase): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(schema.users)
     .where(
-      and(
-        isNull(schema.users.disabledAt),
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(schema.userRoles)
-            .where(and(eq(schema.userRoles.userId, schema.users.id), eq(schema.userRoles.role, ADMIN_ROLE))),
-        ),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(schema.userRoles)
+          .where(and(eq(schema.userRoles.userId, schema.users.id), eq(schema.userRoles.role, ADMIN_ROLE))),
       ),
     );
   return toCount(row?.value);
@@ -207,10 +203,9 @@ export function createPgAdminUserRepository(): AdminUserRepository {
           actorId,
           targetId,
           targetRoles: target.roles,
-          targetDisabled: target.disabledAt !== null,
           role,
           grant,
-          activeAdminCount: await countActiveAdmins(txDb),
+          adminCount: await countAdmins(txDb),
         });
 
         const operation = grant ? "role.grant" : "role.revoke";
@@ -237,48 +232,6 @@ export function createPgAdminUserRepository(): AdminUserRepository {
               .where(and(eq(schema.userRoles.userId, targetId), eq(schema.userRoles.role, role)));
           }
           await writeAudit(txDb, actorId, `admin.user.${operation}`, { targetUserId: targetId, role });
-        }
-
-        const updated = await loadUser(txDb, targetId);
-        if (!updated) throw new Error("target user vanished inside a transaction");
-        return { ok: true, changed: decision.changed, user: updated };
-      });
-    },
-
-    async setDisabled({ actorId, targetId, disable }): Promise<AdminUserMutationResult> {
-      const db = await getPgDb();
-      return db.transaction(async (tx) => {
-        const txDb = tx as unknown as AppPgDatabase;
-        await lockAdminGuard(txDb);
-
-        const target = await loadUser(txDb, targetId);
-        if (!target) return { ok: false, reason: "not_found" };
-
-        const decision = evaluateStatusChange({
-          actorId,
-          targetId,
-          targetRoles: target.roles,
-          targetDisabled: target.disabledAt !== null,
-          disable,
-          activeAdminCount: await countActiveAdmins(txDb),
-        });
-
-        const operation = disable ? "status.disable" : "status.enable";
-        if (!decision.allowed) {
-          await writeAudit(txDb, actorId, "admin.user.denied", {
-            operation,
-            targetUserId: targetId,
-            reason: decision.reason,
-          });
-          return { ok: false, reason: decision.reason };
-        }
-
-        if (decision.changed) {
-          await txDb
-            .update(schema.users)
-            .set({ disabledAt: disable ? new Date() : null })
-            .where(eq(schema.users.id, targetId));
-          await writeAudit(txDb, actorId, `admin.user.${operation}`, { targetUserId: targetId });
         }
 
         const updated = await loadUser(txDb, targetId);

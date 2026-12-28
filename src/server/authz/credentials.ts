@@ -19,9 +19,9 @@ export interface AuthenticatedAccount {
 }
 
 /**
- * Returns the account when the email/password pair is valid AND the account
- * is not disabled. Every failure (unknown email, wrong password, disabled
- * account) returns null, so the response never reveals which one applied.
+ * Returns the account when the email/password pair is valid. Every failure
+ * (unknown email, wrong password) returns null, so the response never reveals
+ * which one applied.
  */
 export async function authenticateCredentials(email: string, password: string): Promise<AuthenticatedAccount | null> {
   if (!email || !password) return null;
@@ -36,20 +36,5 @@ export async function authenticateCredentials(email: string, password: string): 
   const passwordOk = await compare(password, user.passwordHash).catch(() => false);
   if (!passwordOk) return null;
 
-  // Checked after the password on purpose: a disabled account costs the same
-  // bcrypt work as an active one and gets the same generic answer.
-  if (user.disabledAt) return null;
-
   return { id: user.id, name: user.name, email: user.email };
-}
-
-/**
- * Whether a user id still refers to an account that may use the app. Used on
- * every server-side session read, so disabling an account revokes its existing
- * sessions immediately (the JWT itself is stateless and cannot be recalled).
- */
-export async function isActiveAccount(userId: number): Promise<boolean> {
-  if (!Number.isInteger(userId) || userId <= 0) return false;
-  const user = await getRepositories().users.findById(userId);
-  return user !== null && user.disabledAt === null;
 }

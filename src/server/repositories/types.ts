@@ -64,8 +64,6 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   createdAt: Date;
-  /** null = active. Set by an admin; a disabled account cannot sign in. */
-  disabledAt: Date | null;
 }
 
 export interface PublicUser {
@@ -218,7 +216,6 @@ export interface AdminUserRow {
   email: string;
   roles: string[];
   createdAt: Date;
-  disabledAt: Date | null;
 }
 
 export interface AdminUserListResult {
@@ -245,7 +242,6 @@ export interface AdminUserRepository {
   listUsers(query: AdminUserListQuery): Promise<AdminUserListResult>;
   getUser(userId: number): Promise<AdminUserRow | null>;
   grantOrRevokeRole(input: { actorId: number; targetId: number; role: string; grant: boolean }): Promise<AdminUserMutationResult>;
-  setDisabled(input: { actorId: number; targetId: number; disable: boolean }): Promise<AdminUserMutationResult>;
 }
 
 export interface AppRepositories {

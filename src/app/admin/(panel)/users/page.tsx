@@ -63,7 +63,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
       <PageIntro
         eyebrow="پنل مدیریت"
         title="مدیریت کاربران"
-        description="جست‌وجو، فیلتر و مدیریت حساب‌ها. هر تغییر نقش یا وضعیت، تأیید می‌خواهد و در سابقه‌ی عملیات ثبت می‌شود."
+        description="جست‌وجو، فیلتر و مدیریت نقش‌ها. هر تغییر نقش، تأیید می‌خواهد و در گزارش عملیات ثبت می‌شود."
       />
 
       <Card className="p-4 sm:p-5">

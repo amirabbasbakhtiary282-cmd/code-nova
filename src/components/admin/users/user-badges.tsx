@@ -20,10 +20,6 @@ export function RoleBadges({ roles }: { roles: string[] }) {
   );
 }
 
-export function StatusBadge({ disabled }: { disabled: boolean }) {
-  return disabled ? <Badge variant="error">غیرفعال</Badge> : <Badge variant="success">فعال</Badge>;
-}
-
 export function formatJoinDate(date: Date): string {
   return date.toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" });
 }

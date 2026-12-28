@@ -4,8 +4,8 @@ import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageIntro } from "@/components/layout/page-intro";
 import { ConfirmAction } from "@/components/admin/users/confirm-action";
-import { formatJoinDate, RoleBadges, StatusBadge } from "@/components/admin/users/user-badges";
-import { changeUserRoleAction, changeUserStatusAction } from "../actions";
+import { formatJoinDate, RoleBadges } from "@/components/admin/users/user-badges";
+import { changeUserRoleAction } from "../actions";
 import { requireAdminPermission } from "@/server/authz/session";
 import { AdminInputError, getAdminUser } from "@/server/services/admin-users";
 import { RepositoryUnsupportedError } from "@/server/repositories";
@@ -33,7 +33,6 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   const isSelf = user.id === actor.userId;
   const holdsMentor = user.roles.includes("mentor");
   const holdsAdmin = user.roles.includes("admin");
-  const isDisabled = user.disabledAt !== null;
   const selfReason = "این عملیات روی حساب خودتان مجاز نیست؛ برای جلوگیری از قفل‌شدن حساب، از مدیر دیگری بخواهید.";
 
   return (
@@ -45,7 +44,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
         <PageIntro
           eyebrow={`کاربر شماره ${user.id}`}
           title={user.name}
-          description="جزئیات حساب و مدیریت نقش‌ها و وضعیت. هر تغییر، تأیید می‌خواهد و در گزارش عملیات ثبت می‌شود."
+          description="جزئیات حساب و مدیریت نقش‌ها. هر تغییر، تأیید می‌خواهد و در گزارش عملیات ثبت می‌شود."
         />
       </div>
 
@@ -63,17 +62,6 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
               <div>
                 <dt className="text-xs font-semibold text-muted-foreground">تاریخ عضویت</dt>
                 <dd className="mt-1 text-foreground">{formatJoinDate(user.createdAt)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-muted-foreground">وضعیت حساب</dt>
-                <dd className="mt-1 flex flex-col items-start gap-2">
-                  <StatusBadge disabled={isDisabled} />
-                  {isDisabled ? (
-                    <span className="text-xs text-muted-foreground">
-                      از {formatJoinDate(user.disabledAt as Date)} غیرفعال است؛ ورود و نشست‌های فعلی معتبر نیستند.
-                    </span>
-                  ) : null}
-                </dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-muted-foreground">نقش‌ها</dt>
@@ -112,7 +100,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
                 title={holdsAdmin ? "گرفتن نقش مدیر" : "افزودن نقش مدیر"}
                 description={
                   holdsAdmin
-                    ? `نقش مدیر از «${user.name}» گرفته می‌شود و دسترسی به پنل مدیریت را از دست می‌دهد. آخرین مدیر فعال قابل تغییر نیست.`
+                    ? `نقش مدیر از «${user.name}» گرفته می‌شود و دسترسی به پنل مدیریت را از دست می‌دهد. آخرین مدیر سیستم قابل تغییر نیست.`
                     : `نقش مدیر به «${user.name}» داده می‌شود و او به کل پنل مدیریت دسترسی خواهد داشت.`
                 }
                 confirmLabel={holdsAdmin ? "تأیید و گرفتن نقش" : "تأیید و افزودن نقش"}
@@ -120,29 +108,6 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
                 disabledReason={isSelf && holdsAdmin ? selfReason : undefined}
               />
             </div>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>وضعیت حساب</CardTitle>
-              <CardBody className="mt-1">
-                حساب غیرفعال نمی‌تواند وارد شود و نشست‌های فعلی‌اش در درخواست بعدی بی‌اعتبار می‌شوند.
-              </CardBody>
-            </CardHeader>
-            <ConfirmAction
-              action={changeUserStatusAction}
-              fields={{ userId: String(user.id), operation: isDisabled ? "enable" : "disable" }}
-              triggerLabel={isDisabled ? "فعال‌سازی حساب" : "غیرفعال‌سازی حساب"}
-              title={isDisabled ? "فعال‌سازی حساب" : "غیرفعال‌سازی حساب"}
-              description={
-                isDisabled
-                  ? `حساب «${user.name}» دوباره فعال می‌شود.`
-                  : `حساب «${user.name}» غیرفعال می‌شود؛ ورود ممنوع و نشست‌های فعلی بی‌اعتبار می‌شوند.`
-              }
-              confirmLabel={isDisabled ? "تأیید و فعال‌سازی" : "تأیید و غیرفعال‌سازی"}
-              danger={!isDisabled}
-              disabledReason={isSelf && !isDisabled ? selfReason : undefined}
-            />
           </Card>
         </div>
       </div>

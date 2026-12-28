@@ -181,8 +181,8 @@ type DenialReason = Extract<AdminUserMutationResult, { ok: false }>["reason"];
 const DENIAL_MESSAGES: Record<DenialReason, string> = {
   not_found: "کاربر پیدا نشد.",
   not_assignable: "این نقش از پنل قابل تغییر نیست.",
-  self_action: "برای جلوگیری از قفل‌شدن حساب، نمی‌توانید نقش مدیر یا وضعیت حساب خودتان را تغییر دهید.",
-  last_active_admin: "این کاربر آخرین مدیر فعال سیستم است؛ ابتدا مدیر فعال دیگری تعیین کنید.",
+  self_action: "برای جلوگیری از قفل‌شدن حساب، نمی‌توانید نقش مدیر خودتان را تغییر دهید.",
+  last_active_admin: "این کاربر آخرین مدیر سیستم است؛ ابتدا مدیر دیگری تعیین کنید.",
 };
 
 function toOutcome(result: AdminUserMutationResult, success: (changed: boolean) => string): AdminUserChangeOutcome {
@@ -218,25 +218,5 @@ export async function changeUserRole(
   return toOutcome(result, (changed) => {
     if (!changed) return "این کاربر از قبل همین وضعیت نقش را داشت؛ تغییری ایجاد نشد.";
     return input.grant ? `نقش ${label} به کاربر داده شد.` : `نقش ${label} از کاربر گرفته شد.`;
-  });
-}
-
-/** Disables or re-enables an account. Disabled accounts lose access on their next request. */
-export async function changeUserStatus(
-  actor: AuthorizedAdmin,
-  input: { targetId: unknown; disable: boolean },
-): Promise<AdminUserChangeOutcome> {
-  assertCan(actor, "admin:users:manage");
-  const targetId = parseUserId(input.targetId);
-  const result = await getRepositories().adminUsers.setDisabled({
-    actorId: actor.userId,
-    targetId,
-    disable: input.disable,
-  });
-  return toOutcome(result, (changed) => {
-    if (!changed) return "وضعیت حساب از قبل همین بود؛ تغییری ایجاد نشد.";
-    return input.disable
-      ? "حساب کاربر غیرفعال شد؛ نشست‌های فعلی او دیگر معتبر نیستند."
-      : "حساب کاربر دوباره فعال شد.";
   });
 }

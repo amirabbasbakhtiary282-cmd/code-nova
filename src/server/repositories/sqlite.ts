@@ -77,9 +77,9 @@ const usersRepo: UserRepository = {
 };
 
 /**
- * The legacy SQLite schema has no account-status column and this driver is
- * kept only for rollback/import, so admin user management is not offered here.
- * Failing loudly keeps the panel honest instead of silently ignoring a disable.
+ * This driver is kept only for rollback/import, so admin user management is not
+ * offered here. Failing loudly keeps the panel honest instead of silently
+ * pretending a change was applied.
  */
 const adminUsersRepo: AdminUserRepository = {
   async listUsers() {
@@ -91,9 +91,6 @@ const adminUsersRepo: AdminUserRepository = {
   async grantOrRevokeRole() {
     throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
   },
-  async setDisabled() {
-    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
-  },
 };
 
 function toUserRecord(row: schema.UserRow): UserRecord {
@@ -103,8 +100,6 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     email: row.email,
     passwordHash: row.passwordHash,
     createdAt: row.createdAt,
-    // Legacy schema has no account status: every SQLite account is active.
-    disabledAt: null,
   };
 }
 
