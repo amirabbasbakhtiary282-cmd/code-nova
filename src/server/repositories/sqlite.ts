@@ -49,6 +49,7 @@ import type {
 import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
 import { createSqliteBlogRepository } from "./sqlite-blog";
 import { createSqliteLearningRepository, createSqliteSearchRepository } from "./sqlite-learning";
+import { createSqliteCertificateRepository, createSqliteProjectRepository } from "./sqlite-projects";
 
 export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
@@ -988,5 +989,7 @@ export function createSqliteRepositories(): AppRepositories {
     blog: createSqliteBlogRepository(),
     learning: createSqliteLearningRepository(),
     search: createSqliteSearchRepository(),
+    projects: createSqliteProjectRepository(),
+    certificates: createSqliteCertificateRepository(),
   };
 }

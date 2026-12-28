@@ -635,6 +635,103 @@ export interface SearchRepository {
   searchGroup(input: { query: string; type: SearchResultType; limit: number }): Promise<SearchGroup>;
 }
 
+/* ---------- Projects, portfolio & certificates (Phase D) ---------- */
+
+export type ProjectStatus = "draft" | "in_progress" | "completed";
+export type ProjectVisibility = "private" | "public";
+
+export interface ProjectMilestoneRecord {
+  id: number;
+  projectId: number;
+  title: string;
+  done: boolean;
+  sortOrder: number;
+}
+
+export interface ProjectRecord {
+  id: number;
+  userId: number;
+  title: string;
+  description: string;
+  technologies: string[];
+  status: ProjectStatus;
+  courseSlug: string | null;
+  repoUrl: string | null;
+  visibility: ProjectVisibility;
+  milestones: ProjectMilestoneRecord[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NewProjectInput {
+  title: string;
+  description?: string;
+  technologies?: string[];
+  status?: ProjectStatus;
+  courseSlug?: string | null;
+  repoUrl?: string | null;
+  visibility?: ProjectVisibility;
+}
+
+export interface ProjectPatch {
+  title?: string;
+  description?: string;
+  technologies?: string[];
+  status?: ProjectStatus;
+  courseSlug?: string | null;
+  repoUrl?: string | null;
+  visibility?: ProjectVisibility;
+}
+
+/**
+ * Learner projects. Every method is scoped to the owning user; there is no
+ * staff surface — a public project is visible only because its owner chose
+ * `visibility='public'`, and still only through `getPublicProject`.
+ */
+export interface ProjectRepository {
+  createProject(userId: number, input: NewProjectInput): Promise<ProjectRecord>;
+  /** Owner-scoped update; throws RepositoryNotFoundError when not owned. */
+  updateProject(userId: number, projectId: number, patch: ProjectPatch): Promise<ProjectRecord>;
+  deleteProject(userId: number, projectId: number): Promise<boolean>;
+  getOwnProject(userId: number, projectId: number): Promise<ProjectRecord | null>;
+  listOwnProjects(userId: number, limit?: number): Promise<ProjectRecord[]>;
+  /** Public portfolio read: only visibility='public' rows, owner name included. */
+  getPublicProject(projectId: number): Promise<(ProjectRecord & { ownerName: string }) | null>;
+  listPublicProjects(limit?: number): Promise<Array<ProjectRecord & { ownerName: string }>>;
+  addMilestone(userId: number, projectId: number, title: string): Promise<ProjectMilestoneRecord>;
+  setMilestoneDone(userId: number, milestoneId: number, done: boolean): Promise<ProjectMilestoneRecord>;
+  deleteMilestone(userId: number, milestoneId: number): Promise<boolean>;
+}
+
+export interface CertificateRecord {
+  id: number;
+  userId: number;
+  courseSlug: string;
+  code: string;
+  revokedAt: Date | null;
+  issuedAt: Date;
+}
+
+export interface CertificateWithOwner extends CertificateRecord {
+  /** Display name of the graduate; never an email. */
+  learnerName: string;
+}
+
+/**
+ * Course certificates. Issuance eligibility is enforced by the service
+ * (real course completion); the repository only stores/reads rows and the
+ * unique (user, course) index makes issuance idempotent.
+ */
+export interface CertificateRepository {
+  /** Idempotent per (userId, courseSlug): returns the existing row when present. */
+  issueCertificate(userId: number, courseSlug: string, code: string): Promise<CertificateRecord>;
+  getByUserAndCourse(userId: number, courseSlug: string): Promise<CertificateRecord | null>;
+  listForUser(userId: number): Promise<CertificateRecord[]>;
+  /** Public verification lookup by unguessable code. Includes learner name only. */
+  verifyByCode(code: string): Promise<CertificateWithOwner | null>;
+  revokeCertificate(id: number): Promise<boolean>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -650,6 +747,8 @@ export interface AppRepositories {
   blog: BlogRepository;
   learning: LearningRepository;
   search: SearchRepository;
+  projects: ProjectRepository;
+  certificates: CertificateRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */
