@@ -66,6 +66,11 @@ function cleanRepoUrl(value: unknown): string | null {
   if (url.protocol !== "https:" || !url.hostname.includes(".")) {
     throw new ProjectValidationError("repoUrl", "فقط آدرس https معتبر پذیرفته می‌شود.");
   }
+  // Userinfo (https://user@host/…) makes the displayed host misleading and is
+  // never needed for a public repository/demo link.
+  if (url.username || url.password) {
+    throw new ProjectValidationError("repoUrl", "آدرس نباید شامل نام کاربری/رمز عبور باشد.");
+  }
   return url.toString();
 }
 
@@ -239,7 +244,22 @@ export async function issueCertificateIfEligible(
   ).length;
   if (completed < course.lessonCount) return { ok: false, reason: "course_not_completed" };
 
-  const certificate = await repos.certificates.issueCertificate(userId, courseSlug, certificateCode(courseSlug));
+  // The repository insert is ON CONFLICT DO NOTHING; the only way it can
+  // fail after eligibility is a random code collision with another user's
+  // certificate. Retry with fresh codes (bounded) instead of surfacing a 500.
+  let certificate: CertificateRecord | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3 && !certificate; attempt += 1) {
+    try {
+      certificate = await repos.certificates.issueCertificate(userId, courseSlug, certificateCode(courseSlug));
+    } catch (err) {
+      lastError = err;
+      // A concurrent issuance may have won the race meanwhile — prefer it.
+      const raced = await repos.certificates.getByUserAndCourse(userId, courseSlug).catch(() => null);
+      if (raced) certificate = raced;
+    }
+  }
+  if (!certificate) throw lastError instanceof Error ? lastError : new Error("certificate issuance failed");
   await repos.audit.log(userId, "certificate.issue", { courseSlug, certificateId: certificate.id }).catch(() => undefined);
   return { ok: true, certificate, alreadyExisted: false };
 }

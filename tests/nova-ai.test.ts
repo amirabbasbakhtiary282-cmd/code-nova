@@ -16,7 +16,7 @@ import {
 import { routeNovaIntent } from "@/server/ai/engine";
 import { analyzeProgress, computeStreak } from "@/server/ai/engine/insights";
 import { categorize, clusterFeedback, maskSensitive, sentiment } from "@/server/ai/engine/feedback";
-import { InternalProvider, parseNovaRequest } from "@/server/ai/provider";
+import { ExternalProvider, InternalProvider, parseNovaRequest } from "@/server/ai/provider";
 import { consumeNovaQuota, resetNovaUsage } from "@/server/ai/usage";
 import { askNova } from "@/server/services/nova-ai";
 import type { AppRepositories } from "@/server/repositories";
@@ -225,6 +225,35 @@ describe("feedback AI", () => {
     ]);
     const bug = clusters.find((c) => c.category === "bug");
     expect(bug?.count).toBe(2);
+  });
+});
+
+describe("external provider timeout", () => {
+  it("aborts a hung provider call and falls back to the internal engine", async () => {
+    const hangingFetch = vi.fn((_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+    );
+    vi.stubGlobal("fetch", hangingFetch);
+    try {
+      const provider = new ExternalProvider({
+        apiKey: "test-key",
+        baseUrl: "https://provider.invalid/v1",
+        model: "test-model",
+        fallbackToInternal: true,
+        timeoutMs: 20,
+      });
+      const started = Date.now();
+      const answer = await provider.ask({ intent: "tutor.explain", message: "متغیر" });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(answer.text).toContain("متغیر");
+      expect(hangingFetch).toHaveBeenCalledTimes(1);
+      const init = hangingFetch.mock.calls[0][1] as RequestInit;
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

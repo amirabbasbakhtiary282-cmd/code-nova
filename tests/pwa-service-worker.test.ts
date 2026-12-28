@@ -137,7 +137,7 @@ describe("service worker offline policy", () => {
       // Private paths get no respondWith → browser default network handling.
       expect(res, path).toBeUndefined();
     }
-    const cache = sw.cachesMap.get("codenova-v2");
+    const cache = sw.cachesMap.get("codenova-v3");
     const keys = cache ? [...cache.store.keys()] : [];
     expect(keys.some((k) => k.includes("/dashboard"))).toBe(false);
     expect(keys.some((k) => k.includes("/admin"))).toBe(false);
@@ -163,6 +163,31 @@ describe("service worker offline policy", () => {
     const second = await sw.dispatchFetch(req());
     expect(await second!.text()).toBe("asset");
     expect(networkHits).toBe(1);
+  });
+
+  it("never persists responses the origin marks no-store/private", async () => {
+    let online = true;
+    const sw = loadServiceWorker(async (url) => {
+      if (!online) throw new Error("offline");
+      return new Response(`page:${new URL(url, ORIGIN).pathname}`, {
+        status: 200,
+        headers: { "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate" },
+      });
+    });
+    await sw.dispatch("install");
+
+    const first = await sw.dispatchFetch(nav("/learn/js-intro/variables"));
+    expect(await first!.text()).toContain("/learn/js-intro/variables");
+
+    const cache = sw.cachesMap.get("codenova-v3");
+    const keys = cache ? [...cache.store.keys()] : [];
+    expect(keys.some((k) => k.includes("/learn/"))).toBe(false);
+
+    // Offline: nothing personalized was stored, so the precached /offline
+    // fallback is served instead of a stale personalized shell.
+    online = false;
+    const fallback = await sw.dispatchFetch(nav("/learn/js-intro/variables"));
+    expect(await fallback!.text()).toContain("precached:/offline");
   });
 
   it("still handles push notifications after the offline upgrade", async () => {

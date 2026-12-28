@@ -94,6 +94,13 @@ describe("projects repository + service", () => {
     await expect(createProjectForUser(user, { title: "t", status: "done" })).rejects.toThrow(
       ProjectValidationError,
     );
+    // Misleading userinfo URLs are rejected even over https.
+    await expect(
+      createProjectForUser(user, { title: "x", repoUrl: "https://github.com@evil.example/a/b" }),
+    ).rejects.toThrow(ProjectValidationError);
+    await expect(
+      createProjectForUser(user, { title: "x", repoUrl: "https://user:pass@github.com/a/b" }),
+    ).rejects.toThrow(ProjectValidationError);
   });
 });
 
@@ -156,5 +163,47 @@ describe("certificates", () => {
     const res = await issueCertificateIfEligible(user, "no-such-course", deps);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.reason).toBe("course_not_found");
+  });
+});
+
+describe("certificate issuance robustness", () => {
+  it("retries with a fresh code when the insert loses a uniqueness race", async () => {
+    let attempts = 0;
+    const record = {
+      id: 99,
+      userId: 7,
+      courseSlug: "js-intro",
+      code: "CN-JS-INTRO-RETRIED",
+      revokedAt: null,
+      issuedAt: new Date(),
+    };
+    const fakeRepos = {
+      certificates: {
+        getByUserAndCourse: async () => null,
+        issueCertificate: async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("certificate issuance failed");
+          return record;
+        },
+      },
+      progress: {
+        getSnapshot: async () => ({
+          lessons: {
+            a: { courseSlug: "js-intro", lessonSlug: "l1", completed: true, status: "completed" as const, updatedAt: new Date().toISOString() },
+          },
+          exercises: {},
+          learningDays: [],
+        }),
+      },
+      audit: { log: async () => undefined },
+    };
+    const result = await issueCertificateIfEligible(7, "js-intro", {
+      // Minimal structural fake of the repositories the service touches.
+      repos: fakeRepos as any,
+      catalog: async () => [{ slug: "js-intro", title: "JS", lessonCount: 1 }],
+    });
+    expect(attempts).toBe(2);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.certificate.code).toBe("CN-JS-INTRO-RETRIED");
   });
 });

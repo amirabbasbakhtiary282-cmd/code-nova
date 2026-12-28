@@ -21,9 +21,9 @@ export default function OfflinePage() {
         <WifiOff className="mx-auto h-10 w-10 text-primary" aria-hidden />
         <CardTitle className="mt-3 justify-center">الان آفلاین هستی</CardTitle>
         <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-muted-foreground">
-          اتصال اینترنت در دسترس نیست. اگر قبلاً این درس یا صفحه را باز کرده باشی، نسخهٔ ذخیره‌شده‌اش
-          همین حالا هم کار می‌کند. پیشرفتت روی همین دستگاه ذخیره می‌شود و به‌محض بازگشت اتصال، با
-          حساب کاربری‌ات همگام خواهد شد.
+          اتصال اینترنت در دسترس نیست. محتوای درس‌ها برای حفظ حریم خصوصی روی دستگاه ذخیره نمی‌شود و
+          برای خواندنشان اتصال لازم است؛ اما پیشرفتت روی همین دستگاه ذخیره می‌شود و به‌محض بازگشت
+          اتصال، به‌صورت خودکار با حساب کاربری‌ات همگام خواهد شد.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <ButtonLink href="/">بازگشت به خانه</ButtonLink>
@@ -32,8 +32,8 @@ export default function OfflinePage() {
           </ButtonLink>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
-          نکته: برای ادامهٔ مطالعهٔ آفلاین، کافی است یک بار به اینترنت وصل شوی و درس را باز کنی تا
-          نسخه‌اش روی دستگاهت ذخیره شود.{" "}
+          نکته: دارایی‌های ثابت برنامه (فونت‌ها و تصاویر) روی دستگاه کش می‌شوند تا در مراجعات بعدی
+          سریع‌تر بارگذاری شوند.{" "}
           <Link href="/dashboard" className="text-primary hover:underline">
             داشبورد من
           </Link>

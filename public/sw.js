@@ -6,11 +6,17 @@
 //     /onboarding, /login, /register, /blog/new, /blog/edit, /blog/me,
 //     /projects (owner data), /certificates (owner list; verify stays public)
 // Public pages (home, courses, lessons, public blog, portfolio, certificate
-// verification) are network-first and cached as last-resort offline copies,
-// bounded to MAX_PAGE_ENTRIES. Static build assets are cache-first.
+// verification) are network-first and cached as last-resort offline copies
+// ONLY when the origin marks them storable (no `no-store`/`private` —
+// Next.js serves personalized dynamic pages with exactly those directives,
+// and they must never be persisted). Bounded to MAX_PAGE_ENTRIES. Static
+// build assets are cache-first under the same rule.
 // Push handlers are unchanged from v1.
 
-const CACHE_VERSION = "codenova-v2";
+// v3: navigation/static caching now respects origin Cache-Control
+// (no-store/private responses are never persisted — see isStorable).
+// Bumping the version purges every v2 entry on activate.
+const CACHE_VERSION = "codenova-v3";
 const MAX_PAGE_ENTRIES = 80;
 const PRECACHE_URLS = ["/offline"];
 
@@ -80,11 +86,21 @@ async function trimCache(cache) {
   }
 }
 
+// The origin's Cache-Control is authoritative: a response marked
+// no-store/private must never be written to Cache Storage, even for public
+// pages. (Next.js marks its personalized dynamic pages exactly this way;
+// storing them would persist a logged-in user's header identity in the
+// browser-profile cache and could serve it after sign-out.)
+function isStorable(response) {
+  const cc = (response.headers && response.headers.get("cache-control")) || "";
+  return !/(?:^|,\s*)(no-store|private)(?:\s|,|$)/i.test(cc);
+}
+
 async function handleNavigate(event) {
   const cache = await caches.open(CACHE_VERSION);
   try {
     const response = await fetch(event.request);
-    if (response && response.ok && isCacheablePage(new URL(event.request.url).pathname)) {
+    if (response && response.ok && isStorable(response) && isCacheablePage(new URL(event.request.url).pathname)) {
       await cache.put(event.request, response.clone());
       void trimCache(cache);
     }
@@ -103,7 +119,7 @@ async function handleStatic(event) {
   const cached = await cache.match(event.request);
   if (cached) return cached;
   const response = await fetch(event.request);
-  if (response && response.ok) {
+  if (response && response.ok && isStorable(response)) {
     await cache.put(event.request, response.clone());
   }
   return response;
