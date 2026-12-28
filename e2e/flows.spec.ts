@@ -107,14 +107,26 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await editor.waitFor({ state: "attached", timeout: 30_000 });
 
   await page.getByRole("button", { name: "JavaScript" }).click();
-  // Mode switch remounts the workspace/editor. Wait for the NEW editor's
-  // editing surface (its textarea) to be attached before clicking into it —
-  // a fixed sleep raced slow Monaco mounts on loaded CI runners.
-  await expect(page.locator(".monaco-editor").first()).toBeVisible();
-  await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
-  await page.locator(".monaco-editor").first().click();
+  // Mode switch remounts the workspace: htmlcss renders TWO editors (HTML +
+  // CSS), javascript mode renders exactly ONE. Prove the remount finished
+  // (a bare textarea-attached wait can still observe the pre-switch editor),
+  // then focus the editor's textarea directly and prove Monaco holds focus
+  // before typing — clicking the container during mount intermittently lost
+  // the keystrokes, so Run executed the template and printed nothing.
+  await expect(page.locator(".monaco-editor")).toHaveCount(1, { timeout: 30_000 });
+  const textarea = page.locator(".monaco-editor textarea").first();
+  await textarea.waitFor({ state: "attached", timeout: 30_000 });
+  await textarea.focus();
+  await page.waitForFunction(() => document.activeElement?.classList.contains("inputarea") ?? false, undefined, {
+    timeout: 15_000,
+  });
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("console.log('PLAYWRIGHT_LAB_OK')");
+  // The editor model must actually contain the typed line before Run reads
+  // the buffers — this fails at the typing step instead of at the console.
+  await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("PLAYWRIGHT_LAB_OK", {
+    timeout: 15_000,
+  });
 
   // Console output renders in <p> elements; scoping to <p> avoids matching
   // the same string inside the editor text itself.
@@ -143,7 +155,8 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   // After reload the workspace remounts in the default free mode; switch
   // back to JavaScript so the persisted JS draft is the active buffer.
   await page.getByRole("button", { name: "JavaScript" }).click();
-  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+  // Same remount proof as above: exactly one editor ⇒ javascript mode active.
+  await expect(page.locator(".monaco-editor")).toHaveCount(1, { timeout: 30_000 });
   await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   await page.getByRole("button", { name: "اجرای فوری" }).click();
   await expect(consoleLine.first()).toBeVisible({ timeout: 15_000 });
