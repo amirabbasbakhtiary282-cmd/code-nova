@@ -136,7 +136,7 @@ export function CourseDetailClient({ course, lessons, nextCourseTitle, finalExam
         </div>
 
         <aside className="min-w-0 space-y-4">
-          {course.finalProject ? (
+          {course.finalProject?.title ? (
             <Card className="border-primary/25 bg-primary/5">
               <p className="eyebrow">پروژه پایانی</p>
               <CardTitle>{course.finalProject.title}</CardTitle>

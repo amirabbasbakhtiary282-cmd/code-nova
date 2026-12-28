@@ -270,4 +270,92 @@ export interface AppRepositories {
   roles: RoleRepository;
   admin: AdminRepository;
   adminUsers: AdminUserRepository;
+  adminCourses: AdminCourseRepository;
+}
+
+/* ---------- Admin course management (Phase 1, Stage "courses") ---------- */
+
+/**
+ * Course row for the admin courses module. Counts are real: `lessonCount`
+ * is the value stored on the row (content-derived at seed time) while
+ * `lessonCountActual` / `exerciseCount` are live COUNT(*) over the DB.
+ */
+export interface AdminCourseRow {
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: string;
+  published: boolean;
+  order: number;
+  /** Value stored on the courses row (content file derived when seeded). */
+  lessonCount: number;
+  /** Live COUNT(lessons) for this course — can drift from lessonCount. */
+  lessonCountActual: number;
+  exerciseCount: number;
+  durationMinutes: number;
+  runnerAvailability: string;
+  prerequisiteCourseSlugs: string[];
+  nextCourseSlug: string | null;
+  /** Parsed final-project JSON ({} when the course has none yet). */
+  finalProject: unknown;
+  createdAt: Date;
+}
+
+export type AdminCourseSort = "order" | "newest" | "oldest" | "title";
+export type AdminCourseStatusFilter = "all" | "published" | "draft";
+
+export interface AdminCourseListQuery {
+  sort: AdminCourseSort;
+  search: string;
+  status: AdminCourseStatusFilter;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminCourseListResult {
+  items: AdminCourseRow[];
+  total: number;
+}
+
+/** Per-course engagement aggregates for the detail page. Real COUNT/GROUP BY. */
+export interface AdminCourseDetail extends AdminCourseRow {
+  enrollmentCount: number;
+  completedLessons: number;
+  inProgressLessons: number;
+  /** Distinct learners with any lesson progress in this course. */
+  activeLearners: number;
+  quizAttempts: number;
+  passedQuizAttempts: number;
+  submissions: number;
+}
+
+export type AdminCourseMutationResult =
+  | { ok: true; changed: boolean; course: AdminCourseRow }
+  | { ok: false; reason: "not_found" | "slug_taken" | "no_neighbor" };
+
+export interface NewCourseDraft {
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: string;
+  durationMinutes: number;
+}
+
+/**
+ * Admin course operations. Writes are single transactions that also write
+ * their audit_logs row (same pattern as admin user management); the CALLER
+ * must already have authorized the actor (see src/server/services/admin-courses.ts).
+ */
+export interface AdminCourseRepository {
+  listCourses(query: AdminCourseListQuery): Promise<AdminCourseListResult>;
+  getCourse(slug: string): Promise<AdminCourseDetail | null>;
+  /** Published-only projection for the public catalog, ordered by orderIndex. */
+  listPublishedCatalog(): Promise<AdminCourseRow[]>;
+  setPublished(input: { actorId: number; slug: string; published: boolean }): Promise<AdminCourseMutationResult>;
+  /** Moves a course one position; swaps orderIndex with the nearest neighbor. */
+  move(input: { actorId: number; slug: string; direction: "up" | "down" }): Promise<AdminCourseMutationResult>;
+  /** Creates a minimal unpublished course (no lessons yet); slug must be unique. */
+  createDraft(input: { actorId: number } & NewCourseDraft): Promise<AdminCourseMutationResult>;
 }

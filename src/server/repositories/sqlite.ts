@@ -23,6 +23,7 @@ import type {
 } from "@/types";
 import type {
   AdminOverviewStats,
+  AdminCourseRepository,
   AdminRepository,
   AdminUserRepository,
   AppRepositories,
@@ -81,6 +82,32 @@ const usersRepo: UserRepository = {
  * offered here. Failing loudly keeps the panel honest instead of silently
  * pretending a change was applied.
  */
+/**
+ * Legacy driver is intentionally not extended for the course module: admin
+ * course writes fail loudly (same contract as admin user management). Reads
+ * are covered by the file-content catalog fallback used by the public site.
+ */
+const adminCoursesRepo: AdminCourseRepository = {
+  async listCourses() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async getCourse() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async listPublishedCatalog() {
+    throw new RepositoryUnsupportedError("catalog projection requires DB_DRIVER=postgres or pglite");
+  },
+  async setPublished() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async move() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async createDraft() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+};
+
 const adminUsersRepo: AdminUserRepository = {
   async listUsers() {
     throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
@@ -778,5 +805,6 @@ export function createSqliteRepositories(): AppRepositories {
     roles: rolesRepo,
     admin: adminRepo,
     adminUsers: adminUsersRepo,
+    adminCourses: adminCoursesRepo,
   };
 }

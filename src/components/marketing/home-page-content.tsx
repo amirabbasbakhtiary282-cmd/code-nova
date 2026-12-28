@@ -8,8 +8,8 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { BrandMark } from "@/components/layout/brand";
 import MonacoEditor from "@/components/editor/monaco-editor";
-import { courses } from "@/content/courses/courses";
 import { lessonExercises, lessonsByCourse } from "@/content/courses";
+import type { Course } from "@/types";
 
 const heroCode = "<h1>سلام کدنوا</h1>\n<p>اولین قدم برنامه‌نویسی را بردار.</p>";
 const heroPreview = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><style>body{font-family:Tahoma,sans-serif;padding:20px;background:#f8fafc;color:#172554}h1{color:#2563eb;margin-top:0}</style></head><body>${heroCode}</body></html>`;
@@ -27,7 +27,7 @@ const languageLabels: Record<string, string> = {
   algorithms: "الگوریتم",
 };
 
-export function HomePageContent() {
+export function HomePageContent({ courses }: { courses: Course[] }) {
   const [labCode, setLabCode] = useState("<h2>CodeNova Lab</h2>\n<p>اینجا کد خودت را تست کن.</p>");
   const [labPreview, setLabPreview] = useState(labCode);
 

@@ -29,6 +29,7 @@ import type {
 } from "@/types";
 import { RepositoryNotFoundError } from "./errors";
 import { createPgAdminUserRepository } from "./postgres-admin-users";
+import { createPgAdminCourseRepository } from "./postgres-content";
 import type {
   AdminOverviewStats,
   AdminRepository,
@@ -815,5 +816,6 @@ export function createPostgresRepositories(): AppRepositories {
     roles: rolesRepo,
     admin: adminRepo,
     adminUsers: createPgAdminUserRepository(),
+    adminCourses: createPgAdminCourseRepository(),
   };
 }
