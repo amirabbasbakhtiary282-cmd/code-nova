@@ -13,13 +13,14 @@ const ACTOR = 1;
 const OTHER = 2;
 
 describe("isAssignableRole", () => {
-  it("allows only mentor and admin", () => {
-    expect(isAssignableRole("mentor")).toBe(true);
-    expect(isAssignableRole("admin")).toBe(true);
+  it("allows every staff role the panel manages", () => {
+    for (const role of ["mentor", "admin", "content_manager", "writer", "reviewer", "instructor", "moderator", "analyst"]) {
+      expect(isAssignableRole(role)).toBe(true);
+    }
   });
 
-  it("rejects the base role and every reserved future role", () => {
-    for (const role of ["learner", "super_admin", "content_manager", "instructor", "moderator", "analyst"]) {
+  it("rejects the base role and super_admin (provisioned manually only)", () => {
+    for (const role of ["learner", "super_admin"]) {
       expect(isAssignableRole(role)).toBe(false);
     }
   });
@@ -135,7 +136,8 @@ describe("parseAdminUserListQuery", () => {
 
   it("accepts only known roles and never widens an unknown role to 'all'", () => {
     expect(parseAdminUserListQuery({ role: "mentor" }).role).toBe("mentor");
-    expect(() => parseAdminUserListQuery({ role: "super_admin" })).toThrow(AdminInputError);
+    expect(parseAdminUserListQuery({ role: "super_admin" }).role).toBe("super_admin");
+    expect(() => parseAdminUserListQuery({ role: "administrator" })).toThrow(AdminInputError);
     expect(() => parseAdminUserListQuery({ role: "admin OR 1=1" })).toThrow(AdminInputError);
   });
 

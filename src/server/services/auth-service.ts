@@ -4,8 +4,9 @@
 import { hash } from "bcryptjs";
 import { getRepositories, isUniqueViolationError } from "@/server/repositories";
 import type { PublicUser } from "@/server/repositories";
+import { isRegistrationOpen } from "@/server/services/settings";
 
-export type RegistrationErrorCode = "invalid" | "exists";
+export type RegistrationErrorCode = "invalid" | "exists" | "closed";
 
 export class RegistrationError extends Error {
   code: RegistrationErrorCode;
@@ -48,6 +49,13 @@ export function validateRegistrationInput(input: unknown): { name: string; email
 }
 
 export async function registerUser(input: unknown): Promise<PublicUser> {
+  // Server-enforced switch (super_admin setting, admin:settings:manage).
+  // Defaults to open; a storage failure also fails open so legitimate users
+  // are never locked out by an unrelated outage (the banner/audit path shows
+  // the truth).
+  if (!(await isRegistrationOpen())) {
+    throw new RegistrationError("closed", "ثبت‌نام موقتاً بسته شده است؛ بعداً دوباره تلاش کنید.");
+  }
   const { name, email, password } = validateRegistrationInput(input);
   const repos = getRepositories();
 

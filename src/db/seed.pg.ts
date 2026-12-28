@@ -40,13 +40,14 @@ export async function seedPostgresContent(db: AppPgDatabase): Promise<SeedCounts
       })
       .onConflictDoUpdate({
         target: schema.courses.slug,
+        // Operational ownership split: `published` and `orderIndex` are owned
+        // by the admin panel once the row exists; re-seeding refreshes other
+        // fields only. New rows still take the file values on INSERT.
         set: {
           title: course.title,
           description: course.description,
           language: course.language,
           level: course.level,
-          published: course.published,
-          orderIndex: course.order,
           lessonCount: course.lessonCount,
           durationMinutes: course.durationMinutes,
           runnerAvailability: course.runnerAvailability,

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { forbidden, unauthorized } from "next/navigation";
 import { AdminNav } from "@/components/admin/admin-nav";
+import { permissionsForRoles } from "@/server/authz/permissions";
 import { getAdminAccess } from "@/server/authz/session";
 
 export const metadata: Metadata = {
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <div className="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="ناوبری پنل مدیریت" className="min-w-0">
           <div className="rounded-2xl border border-border bg-surface p-2.5 lg:sticky lg:top-6">
-            <AdminNav />
+            <AdminNav granted={[...permissionsForRoles(access.roles)]} />
           </div>
         </aside>
         <main className="min-w-0">{children}</main>

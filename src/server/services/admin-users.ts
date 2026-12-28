@@ -181,11 +181,21 @@ export async function getAdminUser(actor: AuthorizedAdmin, rawId: unknown): Prom
 
 export type AdminUserChangeOutcome =
   | { ok: true; changed: boolean; user: AdminUserRow; message: string }
-  | { ok: false; message: string; reason: "not_found" | "not_assignable" | "self_action" | "last_active_admin" };
+  | {
+      ok: false;
+      message: string;
+      reason: "not_found" | "not_assignable" | "self_action" | "last_active_admin" | "requires_super_admin";
+    };
 
-const ROLE_LABELS: Record<AssignableRole, string> = {
+export const ROLE_LABELS: Record<AssignableRole, string> = {
   mentor: "مربی",
   admin: "مدیر",
+  content_manager: "مدیر محتوا",
+  writer: "نویسنده",
+  reviewer: "بازبین",
+  instructor: "مدرس",
+  moderator: "مدیر محتوای اجتماعی",
+  analyst: "تحلیل‌گر",
 };
 
 type DenialReason = Extract<AdminUserMutationResult, { ok: false }>["reason"];
@@ -220,6 +230,16 @@ export async function changeUserRole(
     return { ok: false, reason: "not_assignable", message: DENIAL_MESSAGES.not_assignable };
   }
   const role = input.role;
+  // Granting or revoking the `admin` role is the one privilege-escalation path
+  // in the panel: it requires the super-admin-only roles:manage permission,
+  // never plain users:manage.
+  if (role === "admin" && !can(actor.roles, "admin:roles:manage")) {
+    return {
+      ok: false,
+      reason: "requires_super_admin",
+      message: "تغییر نقش «مدیر» فقط برای مدیر ارشد مجاز است.",
+    };
+  }
   const result = await getRepositories().adminUsers.grantOrRevokeRole({
     actorId: actor.userId,
     targetId,

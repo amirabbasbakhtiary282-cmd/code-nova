@@ -36,6 +36,34 @@
       "when": 1798464630857,
       "tag": "0004_account_disabled_at",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798479577224,
+      "tag": "0005_content_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798484014045,
+      "tag": "0006_site_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798485335144,
+      "tag": "0007_blog",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798489933590,
+      "tag": "0008_learning",
+      "breakpoints": true
     }
   ]
 }

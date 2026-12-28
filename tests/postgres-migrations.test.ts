@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 
 describe("postgres schema", () => {
-  it("creates all 13 tables from the repository model", async () => {
+  it("creates all 25 tables from the repository model", async () => {
     const rows = await query<{ table_name: string }>(sql`
       select table_name from information_schema.tables
       where table_schema = 'public'
@@ -29,14 +29,26 @@ describe("postgres schema", () => {
     `);
     expect(rows.map((row) => row.table_name)).toEqual([
       "audit_logs",
+      "blog_comments",
+      "blog_follows",
+      "blog_post_likes",
+      "blog_posts",
+      "blog_profiles",
+      "blog_reports",
+      "content_revisions",
       "courses",
       "enrollments",
       "exercises",
+      "learning_profiles",
       "lesson_bookmarks",
       "lesson_notes",
       "lesson_progress",
       "lessons",
+      "notification_preferences",
+      "notifications",
+      "push_subscriptions",
       "quiz_attempts",
+      "site_settings",
       "submission_history",
       "submissions",
       "user_roles",
@@ -62,6 +74,14 @@ describe("postgres schema", () => {
       "lesson_bookmarks_user_lesson_kind_idx",
       "submission_history_user_exercise_idx",
       "user_roles_user_role_idx",
+      "content_revisions_entity_idx",
+      "notification_preferences_user_category_idx",
+      "push_subscriptions_endpoint_idx",
+      "push_subscriptions_user_idx",
+      "courses_search_idx",
+      "lessons_search_idx",
+      "blog_posts_search_idx",
+      "blog_profiles_search_idx",
     ]) {
       expect(names, `missing index ${required}`).toContain(required);
     }

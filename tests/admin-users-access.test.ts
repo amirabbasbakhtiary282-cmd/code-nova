@@ -160,11 +160,11 @@ describe("Server Action: change user role", () => {
     expect(await rolesOf(target.id)).toEqual(["learner"]);
   });
 
-  it("admin: reserved future roles cannot be granted, even by a crafted request", async () => {
+  it("admin: non-assignable roles cannot be granted, even by a crafted request", async () => {
     const admin = await makeUser("Admin", ["admin"]);
     const target = await makeUser("Target");
     signInAs(admin.id);
-    for (const role of ["super_admin", "content_manager", "instructor", "moderator", "analyst", "learner"]) {
+    for (const role of ["super_admin", "learner"]) {
       const result = await changeUserRoleAction(
         IDLE,
         form({ userId: String(target.id), role, operation: "grant", confirm: "yes" }),
@@ -173,6 +173,64 @@ describe("Server Action: change user role", () => {
       expect(result.message).toBe("این نقش از پنل قابل تغییر نیست.");
     }
     expect(await rolesOf(target.id)).toEqual(["learner"]);
+  });
+
+  it("admin: staff roles are assignable from the panel (least privilege per role)", async () => {
+    const admin = await makeUser("Admin", ["admin"]);
+    const target = await makeUser("Target");
+    signInAs(admin.id);
+    for (const role of ["content_manager", "writer", "reviewer", "instructor", "moderator", "analyst"]) {
+      const result = await changeUserRoleAction(
+        IDLE,
+        form({ userId: String(target.id), role, operation: "grant", confirm: "yes" }),
+      );
+      expect(result.status).toBe("success");
+    }
+    expect(await rolesOf(target.id)).toEqual([
+      "learner",
+      "content_manager",
+      "writer",
+      "reviewer",
+      "instructor",
+      "moderator",
+      "analyst",
+    ]);
+  });
+
+  it("admin (not super_admin) cannot grant or revoke the admin role", async () => {
+    const admin = await makeUser("Admin", ["admin"]);
+    const target = await makeUser("Target", ["admin"]);
+    signInAs(admin.id);
+    const grant = await changeUserRoleAction(
+      IDLE,
+      form({ userId: String(target.id), role: "admin", operation: "grant", confirm: "yes" }),
+    );
+    expect(grant).toEqual({ status: "error", message: "تغییر نقش «مدیر» فقط برای مدیر ارشد مجاز است." });
+    const revoke = await changeUserRoleAction(
+      IDLE,
+      form({ userId: String(target.id), role: "admin", operation: "revoke", confirm: "yes" }),
+    );
+    expect(revoke).toEqual({ status: "error", message: "تغییر نقش «مدیر» فقط برای مدیر ارشد مجاز است." });
+    expect(await rolesOf(target.id)).toContain("admin");
+  });
+
+  it("super_admin can grant and revoke the admin role", async () => {
+    const superAdmin = await makeUser("Super Admin", ["super_admin"]);
+    const target = await makeUser("Target");
+    await makeUser("Other Holder", ["admin"]); // keep the last-admin rule out of the way
+    signInAs(superAdmin.id);
+    const granted = await changeUserRoleAction(
+      IDLE,
+      form({ userId: String(target.id), role: "admin", operation: "grant", confirm: "yes" }),
+    );
+    expect(granted.status).toBe("success");
+    expect(await rolesOf(target.id)).toContain("admin");
+    const revoked = await changeUserRoleAction(
+      IDLE,
+      form({ userId: String(target.id), role: "admin", operation: "revoke", confirm: "yes" }),
+    );
+    expect(revoked.status).toBe("success");
+    expect(await rolesOf(target.id)).not.toContain("admin");
   });
 
   it("admin: an operation outside the allowlist is refused", async () => {
@@ -220,8 +278,8 @@ describe("Server Action: change user role", () => {
     expect(audit.find((row) => row.action === "admin.user.role.grant")?.userId).toBe(admin.id);
   });
 
-  it("admin: cannot revoke their own admin role", async () => {
-    const admin = await makeUser("Admin", ["admin"]);
+  it("super_admin: cannot revoke their own admin role", async () => {
+    const admin = await makeUser("Admin", ["super_admin", "admin"]);
     await makeUser("Second Admin", ["admin"]);
     signInAs(admin.id);
     const result = await changeUserRoleAction(
@@ -235,7 +293,7 @@ describe("Server Action: change user role", () => {
 
   it("admin: a demoted admin's still-open session is refused by the guard on the next request", async () => {
     const admin = await makeUser("Admin", ["admin"]);
-    const other = await makeUser("Other Admin", ["admin"]);
+    const other = await makeUser("Other Admin", ["super_admin", "admin"]);
     signInAs(other.id);
     const demoted = await changeUserRoleAction(
       IDLE,
@@ -318,7 +376,7 @@ describe("REST: GET /api/admin/users (direct API access)", () => {
   it("admin: unknown role filter is 400, never widened to all users", async () => {
     const admin = await makeUser("Admin", ["admin"]);
     signInAs(admin.id);
-    const response = await get("?role=super_admin");
+    const response = await get("?role=orchestrator");
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("invalid_query");
   });

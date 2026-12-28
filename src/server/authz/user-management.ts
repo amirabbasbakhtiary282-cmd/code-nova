@@ -11,13 +11,22 @@ import { ADMIN_ROLE, hasRole } from "./permissions";
 export const BASE_ROLE = "learner" as const;
 
 /**
- * Roles an admin may grant or revoke from the panel. Deliberately a short
- * allowlist: future roles (super_admin, content_manager, instructor,
- * moderator, analyst) are NOT assignable until their permissions exist, so a
- * request that names them is rejected instead of silently creating a role
- * that grants nothing.
+ * Roles an admin may grant or revoke from the panel. `super_admin` is
+ * deliberately NOT assignable from the panel (it carries settings/roles
+ * mutation); it is provisioned manually, exactly like the first admin.
+ * Everything else staff-facing is assignable so day-2 operations don't
+ * require database access.
  */
-export const ASSIGNABLE_ROLES = ["mentor", "admin"] as const;
+export const ASSIGNABLE_ROLES = [
+  "mentor",
+  "admin",
+  "content_manager",
+  "writer",
+  "reviewer",
+  "instructor",
+  "moderator",
+  "analyst",
+] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
 export function isAssignableRole(value: unknown): value is AssignableRole {

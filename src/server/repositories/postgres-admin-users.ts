@@ -17,6 +17,7 @@ import type { AppPgDatabase } from "@/db/pg-types";
 import * as schema from "@/db/schema.pg";
 import { ADMIN_ROLE, normalizeRoles } from "@/server/authz/permissions";
 import { evaluateAccountStatus, evaluateRoleChange, isAssignableRole } from "@/server/authz/user-management";
+import { ADMIN_GUARD_LOCK } from "./admin-guard-lock";
 import type {
   AdminUserListQuery,
   AdminUserListResult,
@@ -25,9 +26,6 @@ import type {
   AdminUserRow,
   AdminUserSort,
 } from "./types";
-
-/** Arbitrary but fixed key for the admin-guard advisory lock (bigint-safe int). */
-const ADMIN_GUARD_LOCK = 724_101;
 
 /** Stable presentation order for roles: base role first, then the rest alphabetically. */
 const ROLE_ORDER = ["learner", "mentor", "admin"];

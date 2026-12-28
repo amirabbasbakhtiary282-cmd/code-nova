@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, user }, { status: 201 });
   } catch (error) {
     if (error instanceof RegistrationError) {
-      const status = error.code === "exists" ? 409 : 400;
+      const status = error.code === "exists" ? 409 : error.code === "closed" ? 403 : 400;
       return NextResponse.json({ ok: false, error: error.message }, { status });
     }
     console.error("[register] unexpected error:", error);

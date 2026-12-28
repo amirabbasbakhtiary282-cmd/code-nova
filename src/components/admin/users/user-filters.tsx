@@ -37,6 +37,13 @@ export function UserFilters({ values }: { values: UserFilterValues }) {
           <option value="learner">زبان‌آموز</option>
           <option value="mentor">مربی</option>
           <option value="admin">مدیر</option>
+          <option value="super_admin">مدیر ارشد</option>
+          <option value="content_manager">مدیر محتوا</option>
+          <option value="writer">نویسنده</option>
+          <option value="reviewer">بازبین</option>
+          <option value="instructor">مدرس</option>
+          <option value="moderator">مدیر محتوای اجتماعی</option>
+          <option value="analyst">تحلیل‌گر</option>
         </select>
       </div>
       <div className="flex flex-col gap-2">

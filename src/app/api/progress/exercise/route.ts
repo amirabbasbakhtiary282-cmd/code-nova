@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "code is too large" }, { status: 413 });
   }
 
-  const check = checkExerciseSubmission(exerciseSlug, body.code);
+  const check = await checkExerciseSubmission(exerciseSlug, body.code);
   if (!check.ok) {
     const status = check.reason === "unknown-exercise" ? 404 : check.reason === "failed-check" ? 422 : 400;
     return NextResponse.json({ ok: false, error: check.reason }, { status });

@@ -23,7 +23,7 @@ npm run dev
   ```bash
   DATABASE_URL="postgresql://user:pass@host:5432/db"   # بدون پارامتر sslmode
   DB_SSL=true DB_SSL_CA="<ca.pem>"                      # TLS فقط با این متغیرها
-  npm run db:migrate   # ساخت/به‌روزرسانی ۱۳ جدول (drizzle-pg/)
+  npm run db:migrate   # ساخت/به‌روزرسانی ۲۵ جدول (drizzle-pg/)
   npm run db:seed      # درج محتوای دوره/درس/تمرین از src/content (idempotent)
   npm run db:status    # بررسی اتصال (read-only)
   ```
@@ -58,6 +58,16 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 ```
 
 ## قابلیت‌ها
+- onboarding اختیاری و قابل رد کردن (`/onboarding`): آزمون تعیین سطح قطعی و ثابت
+  (۱۲ سؤال چهارگزینه‌ای؛ امتیازدهی سمت سرور) + اهداف/علاقه‌ها/زمان هفتگی — همه
+  خصوصی و فقط نزد خودت
+- «مسیر یادگیری» (`/path`): مسیرهای گلچین‌شده‌ی فارسی با موتور قطعی و توضیح‌پذیر —
+  وضعیت هر دوره (تکمیل/رد‌شده/در حال یادگیری/آماده/قفل) فقط از پیشرفت و «این را
+  بلدم» حساب می‌شود؛ رد کردن دوره فقط پیش‌نیاز را آزاد می‌کند، نه XP/تکمیل را
+- جست‌وجوی سراسری (`/search`): تمام‌متن PostgreSQL با نرمال‌سازی فارسی/عربی —
+  دوره‌ها، درس‌ها، مسیرهای یادگیری، پروژه‌های پایانی، مقاله‌های وبلاگ و نویسندگان
+- اعلان‌ها (`/notifications`): ترجیحات per-category (in-app + Web Push)، اشتراک
+  Web Push با `/sw.js` (نیازمند VAPID در production)، دسته‌ی امنیتی همیشه روشن
 - تم تیره + accent سبز/بنفش + glass/glow/grain
 - انیمیشن با `framer-motion` (reveal، stagger، شمارنده، scroll progress)
 - سیستم پیشرفت local-first با sync سمت سرور برای کاربران لاگین‌شده:
@@ -69,7 +79,7 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 
 ## خارج از محدوده (عمداً)
 - پرداخت/اشتراک واقعی (pricing فعلاً mock خواهد بود)
-- پنل ادمین، AI tutor، داوری خودکار پیشرفته تمرین‌ها
+- AI tutor، داوری خودکار پیشرفته تمرین‌ها
 - runner ایزوله برای اجرای کد نامطمئن (هشدار در docs/SECURITY.md)
 
 ## ساختار کلیدی
@@ -86,7 +96,7 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 
 ## تست
 ```bash
-npm test          # vitest: 49 تست (repository، migration، import، grading، streak، stats)
+npm test          # vitest: ۳۶۹ تست (repository، migration، import، grading، streak، stats، search، learning، notifications)
 npm run typecheck
 npm run lint
 npm run build

@@ -6,8 +6,10 @@ import { PageIntro } from "@/components/layout/page-intro";
 import { ConfirmAction } from "@/components/admin/users/confirm-action";
 import { formatJoinDate, RoleBadges, StatusBadge } from "@/components/admin/users/user-badges";
 import { changeAccountStatusAction, changeUserRoleAction } from "../actions";
+import { ASSIGNABLE_ROLES, type AssignableRole } from "@/server/authz/user-management";
+import { can } from "@/server/authz/permissions";
 import { requireAdminPermission } from "@/server/authz/session";
-import { AdminInputError, getAdminUser } from "@/server/services/admin-users";
+import { AdminInputError, getAdminUser, ROLE_LABELS } from "@/server/services/admin-users";
 import { RepositoryUnsupportedError } from "@/server/repositories";
 
 export default async function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,9 +33,12 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   if (!user) notFound();
 
   const isSelf = user.id === actor.userId;
-  const holdsMentor = user.roles.includes("mentor");
-  const holdsAdmin = user.roles.includes("admin");
   const isDisabled = user.disabledAt !== null;
+  /** Which assignable roles this account holds, for the toggle list below. */
+  const heldRoles = new Set(user.roles);
+  // Only a super_admin may change the `admin` role; the service enforces this
+  // too — the UI merely reflects it.
+  const actorIsSuperAdmin = can(actor.roles, "admin:roles:manage");
   const selfReason = "این عملیات روی حساب خودتان مجاز نیست؛ برای جلوگیری از قفل‌شدن حساب، از مدیر دیگری بخواهید.";
 
   return (
@@ -92,33 +97,36 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
               </CardBody>
             </CardHeader>
             <div className="flex flex-col gap-5">
-              <ConfirmAction
-                action={changeUserRoleAction}
-                fields={{ userId: String(user.id), role: "mentor", operation: holdsMentor ? "revoke" : "grant" }}
-                triggerLabel={holdsMentor ? "گرفتن نقش مربی" : "افزودن نقش مربی"}
-                title={holdsMentor ? "گرفتن نقش مربی" : "افزودن نقش مربی"}
-                description={
-                  holdsMentor
-                    ? `نقش مربی از «${user.name}» گرفته می‌شود.`
-                    : `نقش مربی به «${user.name}» داده می‌شود.`
-                }
-                confirmLabel={holdsMentor ? "تأیید و گرفتن نقش" : "تأیید و افزودن نقش"}
-                disabledReason={isSelf ? selfReason : undefined}
-              />
-              <ConfirmAction
-                action={changeUserRoleAction}
-                fields={{ userId: String(user.id), role: "admin", operation: holdsAdmin ? "revoke" : "grant" }}
-                triggerLabel={holdsAdmin ? "گرفتن نقش مدیر" : "افزودن نقش مدیر"}
-                title={holdsAdmin ? "گرفتن نقش مدیر" : "افزودن نقش مدیر"}
-                description={
-                  holdsAdmin
-                    ? `نقش مدیر از «${user.name}» گرفته می‌شود و دسترسی به پنل مدیریت را از دست می‌دهد. آخرین مدیر سیستم قابل تغییر نیست.`
-                    : `نقش مدیر به «${user.name}» داده می‌شود و او به کل پنل مدیریت دسترسی خواهد داشت.`
-                }
-                confirmLabel={holdsAdmin ? "تأیید و گرفتن نقش" : "تأیید و افزودن نقش"}
-                danger={holdsAdmin}
-                disabledReason={isSelf && holdsAdmin ? selfReason : undefined}
-              />
+              {ASSIGNABLE_ROLES.map((role: AssignableRole) => {
+                const holds = heldRoles.has(role);
+                const label = ROLE_LABELS[role];
+                const isAdminRole = role === "admin";
+                const denyBecauseSelfAdmin = isSelf && holds && isAdminRole;
+                const denyBecauseNotSuperAdmin = isAdminRole && !actorIsSuperAdmin;
+                return (
+                  <ConfirmAction
+                    key={role}
+                    action={changeUserRoleAction}
+                    fields={{ userId: String(user.id), role, operation: holds ? "revoke" : "grant" }}
+                    triggerLabel={holds ? `گرفتن نقش ${label}` : `افزودن نقش ${label}`}
+                    title={holds ? `گرفتن نقش ${label}` : `افزودن نقش ${label}`}
+                    description={
+                      holds
+                        ? `نقش ${label} از «${user.name}» گرفته می‌شود.${isAdminRole ? " کاربر دسترسی به پنل مدیریت را از دست می‌دهد و آخرین مدیر سیستم قابل تغییر نیست." : ""}`
+                        : `نقش ${label} به «${user.name}» داده می‌شود.${isAdminRole ? " با این نقش به کل پنل مدیریت دسترسی خواهد داشت." : ""}`
+                    }
+                    confirmLabel={holds ? "تأیید و گرفتن نقش" : "تأیید و افزودن نقش"}
+                    danger={holds && isAdminRole}
+                    disabledReason={
+                      denyBecauseNotSuperAdmin
+                        ? "تغییر نقش «مدیر» فقط برای مدیر ارشد مجاز است."
+                        : denyBecauseSelfAdmin
+                          ? selfReason
+                          : undefined
+                    }
+                  />
+                );
+              })}
             </div>
           </Card>
 

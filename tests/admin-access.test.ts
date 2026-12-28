@@ -80,13 +80,23 @@ describe("getAdminAccess", () => {
     expect((await getAdminAccess()).status).toBe("unauthenticated");
   });
 
-  it("denies reserved future roles even if present in the database", async () => {
+  it("denies unknown roles even if present in the database (default deny)", async () => {
     const future = await makeUser("future");
-    await addRole(future.id, "super_admin");
+    await addRole(future.id, "orchestrator");
     authMock.mockResolvedValue(sessionFor(future.id));
     const access = await getAdminAccess();
     expect(access.status).toBe("forbidden");
-    if (access.status === "forbidden") expect(access.roles).toEqual(["learner", "super_admin"]);
+    if (access.status === "forbidden") expect(access.roles).toEqual(["learner", "orchestrator"]);
+  });
+
+  it("authorizes staff roles with least-privilege permissions", async () => {
+    for (const role of ["super_admin", "content_manager", "writer", "reviewer", "instructor", "moderator", "analyst"]) {
+      const staff = await makeUser(`staff-${role}`);
+      await addRole(staff.id, role);
+      authMock.mockResolvedValue(sessionFor(staff.id));
+      const access = await getAdminAccess();
+      expect(access.status).toBe("authorized");
+    }
   });
 
   it("authorizes an admin and returns the session identity", async () => {

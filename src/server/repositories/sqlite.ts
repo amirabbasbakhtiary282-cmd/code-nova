@@ -7,7 +7,8 @@
 //
 // better-sqlite3 is synchronous; methods keep the async contract so the
 // PostgreSQL implementation can be swapped in without touching callers.
-import { and, count, countDistinct, desc, eq, gte, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, count, countDistinct, desc, eq, gte, inArray, like, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { localDayISO } from "@/lib/dates";
@@ -23,10 +24,15 @@ import type {
 } from "@/types";
 import type {
   AdminOverviewStats,
+  AdminReportsSnapshot,
+  AdminContentRepository,
+  AdminCourseRepository,
   AdminRepository,
   AdminUserRepository,
   AppRepositories,
+  AuditLogPage,
   AuditRepository,
+  DailyCount,
   MergedQuizAttemptDTO,
   NewQuizAttempt,
   PersonalRepository,
@@ -34,18 +40,70 @@ import type {
   ProgressSnapshotDTO,
   QuizRepository,
   RoleRepository,
+  SettingsRepository,
   SubmissionHistoryRecord,
   UserRecord,
   UserRepository,
 } from "./types";
 
 import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
+import { createSqliteBlogRepository } from "./sqlite-blog";
+import { createSqliteLearningRepository, createSqliteSearchRepository } from "./sqlite-learning";
 
 export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
 const MAX_SNAPSHOT_QUIZ_ATTEMPTS = 2000;
 const MAX_SNAPSHOT_NOTES = 500;
 const MAX_SNAPSHOT_BOOKMARKS = 500;
+
+
+const adminContentRepo: AdminContentRepository = {
+  async listLessons() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getLesson() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async createLessonDraft() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async updateLesson() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async setLessonStatus() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async listExercises() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getExercise() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async createExerciseDraft() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async updateExercise() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async setExerciseStatus() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async listRevisions() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async restoreRevision() {
+    throw new RepositoryUnsupportedError("admin content management requires DB_DRIVER=postgres or pglite");
+  },
+  async getPublicLesson() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+  async listPublicLessons() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+  async listPublicExerciseItems() {
+    throw new RepositoryUnsupportedError("public content studio projections require DB_DRIVER=postgres or pglite");
+  },
+};
 
 const usersRepo: UserRepository = {
   async createUser(input) {
@@ -81,6 +139,32 @@ const usersRepo: UserRepository = {
  * offered here. Failing loudly keeps the panel honest instead of silently
  * pretending a change was applied.
  */
+/**
+ * Legacy driver is intentionally not extended for the course module: admin
+ * course writes fail loudly (same contract as admin user management). Reads
+ * are covered by the file-content catalog fallback used by the public site.
+ */
+const adminCoursesRepo: AdminCourseRepository = {
+  async listCourses() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async getCourse() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async listPublishedCatalog() {
+    throw new RepositoryUnsupportedError("catalog projection requires DB_DRIVER=postgres or pglite");
+  },
+  async setPublished() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async move() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+  async createDraft() {
+    throw new RepositoryUnsupportedError("admin course management requires DB_DRIVER=postgres or pglite");
+  },
+};
+
 const adminUsersRepo: AdminUserRepository = {
   async listUsers() {
     throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
@@ -679,12 +763,74 @@ const personalRepo: PersonalRepository = {
   },
 };
 
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function bucketize(rows: Array<{ day: Date | null }>): DailyCount[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.day) continue;
+    const key = dayKey(row.day);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([day, value]) => ({ day, count: value })).sort((a, b) => a.day.localeCompare(b.day));
+}
+
+const REPORTS_WINDOW_DAYS = 14;
+
 const auditRepo: AuditRepository = {
   async log(userId, action, meta) {
     getDb()
       .insert(schema.auditLogs)
       .values({ userId, action, meta: meta ? JSON.stringify(meta) : null })
       .run();
+  },
+
+  async list({ actionPrefix, page, perPage }): Promise<AuditLogPage> {
+    const db = getDb();
+    const offset = (page - 1) * perPage;
+    const safePrefix = actionPrefix?.replace(/[%_\\]/g, "") ?? undefined;
+    const where = safePrefix ? like(schema.auditLogs.action, `${safePrefix}%`) : undefined;
+    const base = db
+      .select({
+        id: schema.auditLogs.id,
+        userId: schema.auditLogs.userId,
+        actorName: schema.users.name,
+        action: schema.auditLogs.action,
+        meta: schema.auditLogs.meta,
+        createdAt: schema.auditLogs.createdAt,
+      })
+      .from(schema.auditLogs)
+      .leftJoin(schema.users, eq(schema.auditLogs.userId, schema.users.id));
+    const rows = (where ? base.where(where) : base)
+      .orderBy(desc(schema.auditLogs.createdAt), desc(schema.auditLogs.id))
+      .limit(perPage)
+      .offset(offset)
+      .all();
+    const countBase = db.select({ value: count() }).from(schema.auditLogs);
+    const totalRow = (where ? countBase.where(where) : countBase).get();
+    const total = toCount(totalRow?.value);
+    return {
+      items: rows.map((row) => {
+        let meta: Record<string, unknown> | null = null;
+        if (row.meta) {
+          try {
+            const parsed: unknown = JSON.parse(row.meta);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              meta = parsed as Record<string, unknown>;
+            }
+          } catch {
+            meta = null;
+          }
+        }
+        return { id: row.id, actorId: row.userId ?? null, actorName: row.actorName ?? null, action: row.action, meta, createdAt: row.createdAt };
+      }),
+      total,
+      page,
+      perPage,
+      totalPages: Math.max(1, Math.ceil(total / perPage)),
+    };
   },
 };
 
@@ -766,6 +912,64 @@ const adminRepo: AdminRepository = {
       newUsers30d,
     };
   },
+
+  async getReportsSnapshot(): Promise<AdminReportsSnapshot> {
+    const db = getDb();
+    const since = new Date(Date.now() - (REPORTS_WINDOW_DAYS - 1) * 24 * 60 * 60 * 1000);
+    const userRows = db.select({ day: schema.users.createdAt }).from(schema.users).where(gte(schema.users.createdAt, since)).all();
+    const enrollmentRows = db.select({ day: schema.enrollments.enrolledAt }).from(schema.enrollments).where(gte(schema.enrollments.enrolledAt, since)).all();
+    const completionRows = db
+      .select({ day: schema.lessonProgress.completedAt })
+      .from(schema.lessonProgress)
+      .where(and(eq(schema.lessonProgress.status, "completed"), gte(schema.lessonProgress.completedAt, since)))
+      .all();
+    const topCourses = db
+      .select({ slug: schema.courses.slug, title: schema.courses.title, enrollments: count() })
+      .from(schema.enrollments)
+      .innerJoin(schema.courses, eq(schema.enrollments.courseId, schema.courses.id))
+      .groupBy(schema.courses.id)
+      .orderBy(desc(count()))
+      .limit(5)
+      .all();
+    return {
+      users: bucketize(userRows),
+      enrollments: bucketize(enrollmentRows),
+      completions: bucketize(completionRows),
+      topCourses: topCourses.map((row) => ({ slug: row.slug, title: row.title, enrollments: toCount(row.enrollments) })),
+    };
+  },
+};
+
+const settingsRepo: SettingsRepository = {
+  async listAll() {
+    const rows = getDb().select().from(schema.siteSettings).all();
+    return rows.map((row) => ({ key: row.key, value: row.value, updatedBy: row.updatedBy ?? null, updatedAt: row.updatedAt }));
+  },
+
+  async applyChanges(actorId, entries) {
+    if (entries.length === 0) return { changedKeys: [] };
+    const db = getDb();
+    return db.transaction((tx) => {
+      const keys = entries.map((entry) => entry.key);
+      const current = tx.select().from(schema.siteSettings).where(inArray(schema.siteSettings.key, keys)).all();
+      const currentByKey = new Map(current.map((row) => [row.key, row.value]));
+      const changed = entries.filter((entry) => currentByKey.get(entry.key) !== entry.value);
+      if (changed.length === 0) {
+        // A no-op is not a write: nothing is upserted, no audit row is written.
+        return { changedKeys: [] };
+      }
+      for (const entry of changed) {
+        tx.insert(schema.siteSettings)
+          .values({ id: randomUUID(), key: entry.key, value: entry.value, updatedBy: actorId, updatedAt: new Date() })
+          .onConflictDoUpdate({ target: schema.siteSettings.key, set: { value: entry.value, updatedBy: actorId, updatedAt: new Date() } })
+          .run();
+      }
+      tx.insert(schema.auditLogs)
+        .values({ userId: actorId, action: "admin.settings.update", meta: JSON.stringify({ keys: changed.map((entry) => entry.key) }) })
+        .run();
+      return { changedKeys: changed.map((entry) => entry.key) };
+    });
+  },
 };
 
 export function createSqliteRepositories(): AppRepositories {
@@ -778,5 +982,11 @@ export function createSqliteRepositories(): AppRepositories {
     roles: rolesRepo,
     admin: adminRepo,
     adminUsers: adminUsersRepo,
+    adminCourses: adminCoursesRepo,
+    adminContent: adminContentRepo,
+    settings: settingsRepo,
+    blog: createSqliteBlogRepository(),
+    learning: createSqliteLearningRepository(),
+    search: createSqliteSearchRepository(),
   };
 }

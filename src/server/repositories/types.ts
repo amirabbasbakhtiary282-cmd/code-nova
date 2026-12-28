@@ -139,8 +139,34 @@ export interface PersonalRepository {
   toggleBookmark(userId: number, courseSlug: string, lessonSlug: string, kind: BookmarkKind): Promise<{ active: boolean }>;
 }
 
+export interface AuditLogItem {
+  id: number;
+  actorId: number | null;
+  /** Display name of the actor, when the account still exists. Never an email. */
+  actorName: string | null;
+  action: string;
+  /** Parsed JSON meta; null when the stored value is missing or not valid JSON. */
+  meta: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
 export interface AuditRepository {
   log(userId: number | null, action: string, meta?: Record<string, unknown>): Promise<void>;
+  /**
+   * Newest-first page of audit entries, optionally limited to an action prefix
+   * (e.g. "admin."). Staff-only call site: the security page maps it to
+   * admin:security:view. `actionPrefix` must already be validated against
+   * ^[a-z0-9._-]{1,64}$ by the caller.
+   */
+  list(input: { actionPrefix?: string; page: number; perPage: number }): Promise<AuditLogPage>;
 }
 
 /**
@@ -191,6 +217,8 @@ export interface AdminOverviewStats {
 export interface AdminRepository {
   /** Real aggregate counts over the current database state. */
   getOverviewStats(): Promise<AdminOverviewStats>;
+  /** Sparse 14-day series + top courses by enrollment. Aggregates only, no PII. */
+  getReportsSnapshot(): Promise<AdminReportsSnapshot>;
 }
 
 /** Filters accepted by the admin user list. Already validated by the service layer. */
@@ -261,6 +289,352 @@ export interface AdminUserRepository {
   setAccountDisabled(input: { actorId: number; targetId: number; disabled: boolean }): Promise<AdminUserMutationResult>;
 }
 
+/* ---------- Aggregate reports (admin:reports:view) ---------- */
+
+/** One day's count in a rolling window; sparse — days without rows are absent. */
+export interface DailyCount {
+  /** UTC day, YYYY-MM-DD. */
+  day: string;
+  count: number;
+}
+
+export interface CourseEnrollmentCount {
+  slug: string;
+  title: string;
+  enrollments: number;
+}
+
+/**
+ * Sparse raw series for the reports page. The service fills missing days with
+ * zero so the UI never renders invented points. PII-free by construction.
+ */
+export interface AdminReportsSnapshot {
+  users: DailyCount[];
+  enrollments: DailyCount[];
+  completions: DailyCount[];
+  topCourses: CourseEnrollmentCount[];
+}
+
+/* ---------- Site settings (super_admin write, staff read) ---------- */
+
+export interface SiteSettingRecord {
+  key: string;
+  /** Raw stored value (JSON-encoded per key, see services/settings.ts). */
+  value: string;
+  updatedBy: number | null;
+  updatedAt: Date;
+}
+
+export interface SettingsRepository {
+  /** All stored rows (defaults live in the service, not in the DB). */
+  listAll(): Promise<SiteSettingRecord[]>;
+  /**
+   * Applies the given key/value upserts atomically. Returns the keys whose
+   * stored value actually changed — an empty array means NO write happened
+   * and NO audit row was written (a no-op is not a write).
+   */
+  applyChanges(actorId: number, entries: Array<{ key: string; value: string }>): Promise<{ changedKeys: string[] }>;
+}
+
+/* ---------- Nova Blog & social (Phase 3) ---------- */
+
+export type BlogPostStatus = "draft" | "pending_review" | "published" | "hidden";
+export const BLOG_POST_STATUSES: readonly BlogPostStatus[] = ["draft", "pending_review", "published", "hidden"];
+export type BlogFeed = "latest" | "popular" | "foryou";
+export type BlogReportReason = "spam" | "abuse" | "misinformation" | "copyright" | "appeal" | "other";
+export const BLOG_REPORT_REASONS: readonly BlogReportReason[] = ["spam", "abuse", "misinformation", "copyright", "appeal", "other"];
+export type BlogReportStatus = "open" | "resolved" | "dismissed";
+export type BlogCommentStatus = "visible" | "hidden";
+
+export interface BlogProfileRecord {
+  id: string;
+  userId: number;
+  username: string;
+  displayName: string;
+  bio: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BlogAuthorSummary {
+  username: string;
+  displayName: string;
+}
+
+export interface BlogPostSummary {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  author: BlogAuthorSummary;
+  status: BlogPostStatus;
+  likeCount: number;
+  commentCount: number;
+  publishedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface BlogPostDetail extends BlogPostSummary {
+  authorId: number;
+  bodyMarkdown: string;
+  updatedAt: Date;
+}
+
+export interface BlogPostListQuery {
+  feed: BlogFeed;
+  /** The signed-in viewer, if any — drives the for-you feed. */
+  viewerId: number | null;
+  page: number;
+  pageSize: number;
+}
+
+export interface BlogPostListResult {
+  items: BlogPostSummary[];
+  total: number;
+}
+
+export interface BlogAuthorPage {
+  profile: BlogProfileRecord;
+  followerCount: number;
+  followingCount: number;
+  /** Whether the viewer follows this author; false for guests/self handled by caller. */
+  viewerFollows: boolean;
+  posts: BlogPostListResult;
+}
+
+export interface BlogCommentRecord {
+  id: string;
+  postId: string;
+  authorId: number;
+  author: BlogAuthorSummary;
+  parentId: string | null;
+  body: string;
+  status: BlogCommentStatus;
+  createdAt: Date;
+}
+
+export interface NewBlogPostInput {
+  title: string;
+  excerpt: string;
+  bodyMarkdown: string;
+}
+
+export interface BlogPostPatch {
+  title?: string;
+  excerpt?: string;
+  bodyMarkdown?: string;
+}
+
+export type BlogPostMutationResult =
+  | { ok: true; post: BlogPostDetail }
+  | { ok: false; reason: "not_found" | "not_editable" };
+
+export type BlogTransitionResult =
+  | { ok: true; changed: boolean; post: BlogPostDetail }
+  | { ok: false; reason: "not_found" | "invalid_transition" };
+
+export interface BlogReportRecord {
+  id: string;
+  /** Display name of the reporter (never the email); null when the account was deleted. */
+  reporterName: string | null;
+  targetType: "post" | "comment";
+  targetId: string;
+  /** Best-effort human label for the target (post title / comment excerpt). */
+  targetTitle: string | null;
+  /** For post targets, the public slug (for deep links); null for comments/missing posts. */
+  targetSlug: string | null;
+  reason: BlogReportReason;
+  details: string;
+  isAppeal: boolean;
+  status: BlogReportStatus;
+  createdAt: Date;
+}
+
+export type BlogReportResolution = "hide_target" | "dismiss";
+
+export interface NotificationRecord {
+  id: string;
+  category: string;
+  kind: string;
+  title: string;
+  href: string | null;
+  actorName: string | null;
+  readAt: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * Nova Blog & social features (Phase 3). Posts are authored by signed-in
+ * users, go through review (draft → pending_review → published | hidden), and
+ * are the only content the public feeds render. Every personal action
+ * (like, follow, comment, report) enforces the account-exists rule; writes
+ * that warrant an audit trail (review/publish/reject/hide, report
+ * resolution) write audit_logs in the same transaction.
+ *
+ * Likes and comment counts are denormalized on the post row and maintained
+ * inside the same transaction as the like/comment write, so they can never
+ * drift from the underlying rows. Reports reference both posts and comments
+ * polymorphically and are resolved by staff only.
+ */
+export interface BlogRepository {
+  /* profiles */
+  getProfileByUserId(userId: number): Promise<BlogProfileRecord | null>;
+  getProfileByUsername(username: string): Promise<BlogProfileRecord | null>;
+  /** Creates or updates the caller's profile. Throws on username unique violation. */
+  upsertOwnProfile(input: { userId: number; username: string; displayName: string; bio: string }): Promise<BlogProfileRecord>;
+  countFollowers(userId: number): Promise<number>;
+  countFollowing(userId: number): Promise<number>;
+
+  /* posts */
+  createDraft(authorId: number, input: NewBlogPostInput): Promise<BlogPostDetail>;
+  updateOwnPost(input: { authorId: number; postId: string; patch: BlogPostPatch }): Promise<BlogPostMutationResult>;
+  /** Public read: any status for the author/staff; published-only for everyone else. */
+  getPostBySlug(slug: string, viewerId: number | null, viewerCanModerate: boolean): Promise<BlogPostDetail | null>;
+  getPostById(postId: string): Promise<BlogPostDetail | null>;
+  listFeed(query: BlogPostListQuery): Promise<BlogPostListResult>;
+  listAuthorPosts(input: { username: string; viewerId: number | null; viewerCanModerate: boolean; page: number; pageSize: number }): Promise<BlogPostListResult | null>;
+  listOwnPosts(authorId: number): Promise<BlogPostSummary[]>;
+  /** draft → pending_review (author). Idempotent when already pending_review. */
+  submitForReview(input: { authorId: number; postId: string }): Promise<BlogTransitionResult>;
+  /** staff transition: pending_review → published (approve) | draft (reject) | any → hidden. */
+  staffTransition(input: { actorId: number; postId: string; to: "published" | "draft" | "hidden"; note?: string }): Promise<BlogTransitionResult>;
+  /** Review queue: pending_review posts, oldest first (fair FIFO). */
+  listReviewQueue(limit: number): Promise<BlogPostDetail[]>;
+  /** Admin list: every status, search by title, paginated, newest first. */
+  listAllPosts(input: { search: string; status: BlogPostStatus | "all"; page: number; pageSize: number }): Promise<BlogPostListResult>;
+  /** Real aggregate counts for the admin blog page. */
+  getAdminStats(): Promise<{ draft: number; pendingReview: number; published: number; hidden: number; openReports: number }>;
+
+  /* social */
+  toggleLike(input: { userId: number; postId: string }): Promise<{ liked: boolean; likeCount: number } | { ok: false; reason: "not_found" | "not_published" }>;
+  isLikedBy(postId: string, userId: number): Promise<boolean>;
+  toggleFollow(input: { followerId: number; followedId: number }): Promise<{ following: boolean } | { ok: false; reason: "self" | "not_found" }>;
+  isFollowing(followerId: number, followedId: number): Promise<boolean>;
+
+  /* comments */
+  listComments(postId: string): Promise<BlogCommentRecord[]>;
+  addComment(input: { authorId: number; postId: string; parentId: string | null; body: string }): Promise<
+    | { ok: true; comment: BlogCommentRecord }
+    | { ok: false; reason: "not_found" | "not_published" | "parent_mismatch" | "parent_hidden" }
+  >;
+
+  /* reports */
+  createReport(input: { reporterId: number; targetType: "post" | "comment"; targetId: string; reason: BlogReportReason; details: string; isAppeal: boolean }): Promise<{ ok: true; reportId: string } | { ok: false; reason: "not_found" }>;
+  listOpenReports(input: { page: number; perPage: number }): Promise<{ items: BlogReportRecord[]; total: number }>;
+  resolveReport(input: { actorId: number; reportId: string; resolution: BlogReportResolution }): Promise<
+    | { ok: true; targetType: "post" | "comment" | null }
+    | { ok: false; reason: "not_found" | "already_resolved" }
+  >;
+
+  /* notifications */
+  listNotifications(userId: number, limit: number): Promise<NotificationRecord[]>;
+  unreadNotificationCount(userId: number): Promise<number>;
+  markNotificationsRead(userId: number, ids: string[] | null): Promise<number>;
+}
+
+
+/* ---------- Learning intelligence & global search (Phase 4) ---------- */
+
+export type { LearningLevel } from "@/lib/learning-shared";
+import type { LearningLevel } from "@/lib/learning-shared";
+export type OnboardingState = "pending" | "completed" | "skipped";
+
+/**
+ * Private, per-account learning profile created by the (skippable) onboarding
+ * flow. Never exposed to staff surfaces or other users. `confirmedLevel` is
+ * the level of record; `placementLevel` is only the deterministic suggestion.
+ */
+export interface LearningProfileRecord {
+  userId: number;
+  selfLevel: string; // 'unknown' | LearningLevel
+  placementLevel: LearningLevel | null;
+  confirmedLevel: LearningLevel;
+  goals: string[];
+  interests: string[];
+  weeklyMinutes: number | null;
+  activePath: string | null;
+  skippedCourseSlugs: string[];
+  onboardingState: OnboardingState;
+  onboardingCompletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface LearningProfileInput {
+  selfLevel: string;
+  placementLevel: LearningLevel | null;
+  confirmedLevel: LearningLevel;
+  goals: string[];
+  interests: string[];
+  weeklyMinutes: number | null;
+  activePath: string | null;
+}
+
+export interface NotificationPreferenceRecord {
+  category: string;
+  inAppEnabled: boolean;
+  pushEnabled: boolean;
+}
+
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Learning intelligence (Phase 4). Like the blog repository, every read is
+ * scoped to the owning user — there is deliberately NO staff/admin surface
+ * here: learning profiles are private. Writes are single transactions.
+ */
+export interface LearningRepository {
+  getLearningProfile(userId: number): Promise<LearningProfileRecord | null>;
+  upsertLearningProfile(userId: number, input: LearningProfileInput): Promise<LearningProfileRecord>;
+  /** Replaces the skip set («این را بلدم»); inserts the profile row when missing. Returns the sanitized set. */
+  setSkippedCourses(userId: number, slugs: string[]): Promise<string[]>;
+  /** Marks onboarding skipped; inserts the row when missing. */
+  skipOnboarding(userId: number): Promise<void>;
+  /** Updates ONLY active_path (insert-if-missing); null = automatic suggestion. */
+  setActivePath(userId: number, activePath: string | null): Promise<void>;
+  deleteLearningProfile(userId: number): Promise<boolean>;
+  /** Completed lesson counts per course slug, for path progress assembly. */
+  getCompletedLessonsByCourse(userId: number): Promise<Array<{ courseSlug: string; completed: number }>>;
+  listNotificationPreferences(userId: number): Promise<NotificationPreferenceRecord[]>;
+  /** Per-category in-app/push toggles. The "security" category is not storable (throws). */
+  setNotificationPreference(userId: number, category: string, patch: { inAppEnabled?: boolean; pushEnabled?: boolean }): Promise<NotificationPreferenceRecord>;
+  upsertPushSubscription(input: { userId: number; endpoint: string; p256dh: string; auth: string; userAgent?: string | null }): Promise<void>;
+  removePushSubscription(userId: number, endpoint: string): Promise<boolean>;
+  listPushSubscriptions(userId: number): Promise<PushSubscriptionRecord[]>;
+}
+
+export type SearchResultType = "course" | "lesson" | "path" | "project" | "post" | "user";
+
+export interface SearchHit {
+  type: SearchResultType;
+  title: string;
+  subtitle: string | null;
+  url: string;
+  /** Rank score (higher is better); only comparable within the same query. */
+  score: number;
+}
+
+export interface SearchGroup {
+  type: SearchResultType;
+  /** Total matches in the database (before the limit). */
+  total: number;
+  hits: SearchHit[];
+}
+
+/**
+ * Global search, PostgreSQL FTS only (the SQLite rollback driver reports
+ * unsupported). Only published, public entities are searchable.
+ */
+export interface SearchRepository {
+  searchGroup(input: { query: string; type: SearchResultType; limit: number }): Promise<SearchGroup>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -270,4 +644,293 @@ export interface AppRepositories {
   roles: RoleRepository;
   admin: AdminRepository;
   adminUsers: AdminUserRepository;
+  adminCourses: AdminCourseRepository;
+  adminContent: AdminContentRepository;
+  settings: SettingsRepository;
+  blog: BlogRepository;
+  learning: LearningRepository;
+  search: SearchRepository;
+}
+
+/* ---------- Admin course management (Phase 1, Stage "courses") ---------- */
+
+/**
+ * Course row for the admin courses module. Counts are real: `lessonCount`
+ * is the value stored on the row (content-derived at seed time) while
+ * `lessonCountActual` / `exerciseCount` are live COUNT(*) over the DB.
+ */
+export interface AdminCourseRow {
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: string;
+  published: boolean;
+  order: number;
+  /** Value stored on the courses row (content file derived when seeded). */
+  lessonCount: number;
+  /** Live COUNT(lessons) for this course — can drift from lessonCount. */
+  lessonCountActual: number;
+  exerciseCount: number;
+  durationMinutes: number;
+  runnerAvailability: string;
+  prerequisiteCourseSlugs: string[];
+  nextCourseSlug: string | null;
+  /** Parsed final-project JSON ({} when the course has none yet). */
+  finalProject: unknown;
+  createdAt: Date;
+}
+
+export type AdminCourseSort = "order" | "newest" | "oldest" | "title";
+export type AdminCourseStatusFilter = "all" | "published" | "draft";
+
+export interface AdminCourseListQuery {
+  sort: AdminCourseSort;
+  search: string;
+  status: AdminCourseStatusFilter;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminCourseListResult {
+  items: AdminCourseRow[];
+  total: number;
+}
+
+/** Per-course engagement aggregates for the detail page. Real COUNT/GROUP BY. */
+export interface AdminCourseDetail extends AdminCourseRow {
+  enrollmentCount: number;
+  completedLessons: number;
+  inProgressLessons: number;
+  /** Distinct learners with any lesson progress in this course. */
+  activeLearners: number;
+  quizAttempts: number;
+  passedQuizAttempts: number;
+  submissions: number;
+}
+
+export type AdminCourseMutationResult =
+  | { ok: true; changed: boolean; course: AdminCourseRow }
+  | { ok: false; reason: "not_found" | "slug_taken" | "no_neighbor" };
+
+export interface NewCourseDraft {
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: string;
+  durationMinutes: number;
+}
+
+/**
+ * Admin course operations. Writes are single transactions that also write
+ * their audit_logs row (same pattern as admin user management); the CALLER
+ * must already have authorized the actor (see src/server/services/admin-courses.ts).
+ */
+export interface AdminCourseRepository {
+  listCourses(query: AdminCourseListQuery): Promise<AdminCourseListResult>;
+  getCourse(slug: string): Promise<AdminCourseDetail | null>;
+  /** Published-only projection for the public catalog, ordered by orderIndex. */
+  listPublishedCatalog(): Promise<AdminCourseRow[]>;
+  setPublished(input: { actorId: number; slug: string; published: boolean }): Promise<AdminCourseMutationResult>;
+  /** Moves a course one position; swaps orderIndex with the nearest neighbor. */
+  move(input: { actorId: number; slug: string; direction: "up" | "down" }): Promise<AdminCourseMutationResult>;
+  /** Creates a minimal unpublished course (no lessons yet); slug must be unique. */
+  createDraft(input: { actorId: number } & NewCourseDraft): Promise<AdminCourseMutationResult>;
+}
+
+/* ---------- Admin content studio (Phase 1): lessons & exercises ---------- */
+
+export type ContentStatus = "draft" | "published";
+export const CONTENT_STATUSES: readonly ContentStatus[] = ["draft", "published"];
+
+export interface AdminLessonRow {
+  courseSlug: string;
+  slug: string;
+  title: string;
+  orderIndex: number;
+  durationMinutes: number;
+  status: ContentStatus;
+}
+
+export interface LessonCodeExampleDTO {
+  language: string;
+  code: string;
+  caption: string;
+  explanation?: string;
+  expectedOutput?: string;
+  outputPreview?: string;
+  previewHtml?: string;
+}
+
+export interface AdminLessonDetail extends AdminLessonRow {
+  content: string;
+  whyItMatters: string;
+  prerequisites: string;
+  codeExample: LessonCodeExampleDTO;
+  secondCodeExample: LessonCodeExampleDTO;
+  keyPoints: string[];
+  mistakes: Array<{ mistake: string; why: string; fix: string }>;
+  stuckHints: string[];
+  nextLessonHint: string;
+  relatedLessonSlug: string;
+  relatedCourseSlug: string | null;
+  /** Embedded exercise copies (derived at seed time) — read-only here; edit /admin/exercises entities instead. */
+  embeddedExercises: unknown;
+  revisionCount: number;
+}
+
+/** Allowlisted lesson field updates. Anything else in the form is ignored. */
+export interface LessonPatch {
+  title?: string;
+  orderIndex?: number;
+  durationMinutes?: number;
+  content?: string;
+  whyItMatters?: string;
+  prerequisites?: string;
+  nextLessonHint?: string;
+  relatedLessonSlug?: string;
+  relatedCourseSlug?: string | null;
+  keyPoints?: string[];
+  stuckHints?: string[];
+  mistakes?: Array<{ mistake: string; why: string; fix: string }>;
+  codeExample?: LessonCodeExampleDTO;
+  secondCodeExample?: LessonCodeExampleDTO;
+}
+
+export interface AdminLessonListQuery {
+  courseSlug: string | null;
+  search: string;
+  status: "all" | ContentStatus;
+  page: number;
+  pageSize: number;
+}
+export interface AdminLessonListResult {
+  items: AdminLessonRow[];
+  total: number;
+}
+
+export type LessonMutationResult =
+  | { ok: true; changed: boolean; lesson: AdminLessonDetail }
+  | { ok: false; reason: "not_found" | "slug_taken" };
+
+export interface NewLessonDraft {
+  courseSlug: string;
+  slug: string;
+  title: string;
+}
+
+export interface AdminExerciseRow {
+  slug: string;
+  courseSlug: string;
+  lessonSlug: string | null;
+  title: string;
+  language: string;
+  level: string;
+  difficulty: string;
+  runnerAvailable: boolean;
+  status: ContentStatus;
+}
+
+export interface AdminExerciseDetail extends AdminExerciseRow {
+  description: string;
+  starterCode: string;
+  expectedHint: string;
+  hint: string | null;
+  steps: string[];
+  revisionCount: number;
+}
+
+export interface ExercisePatch {
+  title?: string;
+  description?: string;
+  starterCode?: string;
+  expectedHint?: string;
+  hint?: string | null;
+  steps?: string[];
+  difficulty?: string;
+  runnerAvailable?: boolean;
+  language?: string;
+  level?: string;
+}
+
+export interface AdminExerciseListQuery {
+  courseSlug: string | null;
+  search: string;
+  status: "all" | ContentStatus;
+  page: number;
+  pageSize: number;
+}
+export interface AdminExerciseListResult {
+  items: AdminExerciseRow[];
+  total: number;
+}
+
+export type ExerciseMutationResult =
+  | { ok: true; changed: boolean; exercise: AdminExerciseDetail }
+  | { ok: false; reason: "not_found" | "slug_taken" };
+
+export interface NewExerciseDraft {
+  courseSlug: string;
+  slug: string;
+  title: string;
+}
+
+export interface ContentRevisionSummary {
+  id: number;
+  entityType: "lesson" | "exercise";
+  entityKey: string;
+  note: string;
+  actorId: number | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
+/** Public exercise listing item (matches src/content/courses LessonExerciseItem shape). */
+export interface PublicExerciseItem {
+  id: string;
+  courseSlug: string;
+  lessonSlug: string;
+  slug: string;
+  title: string;
+  description: string;
+  language: string;
+  level: "beginner" | "intermediate";
+  runnerAvailable: boolean;
+  starterCode: string;
+  expectedHint: string;
+  steps: string[];
+  hint?: string;
+  difficulty: "easy" | "challenge";
+}
+
+export type RestoreRevisionResult =
+  | { ok: true; restoredFrom: number }
+  | { ok: false; reason: "not_found" | "entity_mismatch" };
+
+/**
+ * Admin content operations. Writes are single transactions that also write
+ * their audit_logs row and a content_revisions snapshot (pre-change image);
+ * the CALLER must already have authorized the actor.
+ */
+export interface AdminContentRepository {
+  listLessons(query: AdminLessonListQuery): Promise<AdminLessonListResult>;
+  getLesson(courseSlug: string, lessonSlug: string): Promise<AdminLessonDetail | null>;
+  createLessonDraft(input: { actorId: number } & NewLessonDraft): Promise<LessonMutationResult>;
+  updateLesson(input: { actorId: number; courseSlug: string; lessonSlug: string; patch: LessonPatch; note?: string }): Promise<LessonMutationResult>;
+  setLessonStatus(input: { actorId: number; courseSlug: string; lessonSlug: string; status: ContentStatus }): Promise<LessonMutationResult>;
+
+  listExercises(query: AdminExerciseListQuery): Promise<AdminExerciseListResult>;
+  getExercise(slug: string): Promise<AdminExerciseDetail | null>;
+  createExerciseDraft(input: { actorId: number } & NewExerciseDraft): Promise<ExerciseMutationResult>;
+  updateExercise(input: { actorId: number; slug: string; patch: ExercisePatch; note?: string }): Promise<ExerciseMutationResult>;
+  setExerciseStatus(input: { actorId: number; slug: string; status: ContentStatus }): Promise<ExerciseMutationResult>;
+
+  listRevisions(entityType: "lesson" | "exercise", entityKey: string, limit?: number): Promise<ContentRevisionSummary[]>;
+  restoreRevision(input: { actorId: number; revisionId: number }): Promise<RestoreRevisionResult>;
+
+  /** Public projections (published only) for the learner site. */
+  getPublicLesson(courseSlug: string, lessonSlug: string): Promise<import("@/types").Lesson | null>;
+  listPublicLessons(courseSlug: string): Promise<import("@/types").Lesson[]>;
+  listPublicExerciseItems(): Promise<PublicExerciseItem[]>;
 }

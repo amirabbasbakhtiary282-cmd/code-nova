@@ -54,7 +54,12 @@ export const authConfig = {
       // callers must get JSON 401/403 from the route handler, not an HTML
       // login redirect.
       const isProtected =
-        pathname.startsWith("/dashboard") || pathname.startsWith("/profile") || pathname.startsWith("/admin");
+        pathname.startsWith("/dashboard") ||
+        pathname.startsWith("/profile") ||
+        pathname.startsWith("/admin") ||
+        pathname.startsWith("/path") ||
+        pathname.startsWith("/onboarding") ||
+        pathname.startsWith("/notifications");
       if (!isProtected || session?.user) return true;
 
       // When TLS terminates at the preview/reverse proxy, Next's internal URL

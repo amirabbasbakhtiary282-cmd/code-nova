@@ -14,13 +14,21 @@
   ایمیل یکتا، حداقل طول رمز، نرمال‌سازی.
 - نقش‌ها در `user_roles` سمت سرور نگهداری می‌شوند؛ هر بررسی نقش باید در
   لایه service/repository انجام شود، نه UI.
-- پنل مدیریت (`/admin` و `/api/admin/*`) مرحله اول: proxy فقط حضور نشست را
-  بررسی می‌کند و مجوز «مدیر بودن» در سمت سرور از `user_roles` خوانده می‌شود
-  (`src/server/authz/session.ts`). دسترسی پیش‌فرض رد است؛ فقط نقش `admin`
-  مجوز دارد و نقش‌های آینده (super_admin و …) عمداً بی‌اثرند. آمار داشبورد
-  تجمیعی و بدون PII است. جزئیات: `docs/ADMIN.md`.
+- پنل مدیریت (`/admin` و `/api/admin/*`): proxy فقط حضور نشست را بررسی می‌کند و
+  مجوزها در سمت سرور از `user_roles` خوانده می‌شوند (`src/server/authz/session.ts`).
+  دسترسی پیش‌فرض رد است؛ ماتریس نقش→مجوز در `src/server/authz/permissions.ts`
+  نگاشت می‌شود (deny-by-default): `super_admin` (همه)، `admin` (همه به‌جز
+  `admin:settings:manage`/`admin:roles:manage`)، `content_manager`، `writer`،
+  `reviewer`، `instructor`، `moderator`، `analyst` — هرکدام کمترین مجوز لازم؛
+  نقش ناشناخته هیچ مجوزی ندارد. `/admin` فقط با `admin:access` باز می‌شود و
+  هر صفحه/اکشن مجوز خاص خودش را سرور-ساید دوباره بررسی می‌کند. آمار داشبورد
+  و گزارش‌ها تجمیعی و بدون PII هستند. جزئیات: `docs/ADMIN.md`.
+- اعطای نقش `admin` فقط برای `super_admin` (`admin:roles:manage`) است؛ `super_admin`
+  هرگز از پنل قابل اعطا نیست. نقش‌های staff غیر از `admin` با `admin:users:manage`
+  از پنل مدیریت کاربران قابل اعطا/لغو هستند (audit الزامی).
 - تغییر نقش از رابط عمومی ممنوع است؛ هیچ endpoint عمومی‌ای برای تغییر نقش
-  وجود ندارد.
+  وجود ندارد. تنظیمات سایت (`/admin/settings`) فقط برای super_admin و با audit
+  است و secret نمی‌پذیرد.
 - **چرخه حیات حساب:** حساب غیرفعال نمی‌تواند وارد شود و هیچ نشست موجودی برای
   صفحه‌ها/APIها/Server Actionهای محافظت‌شده پذیرفته نمی‌شود
   (`src/server/authz/account.ts`): بررسی تازه از DB در هر درخواست.
@@ -33,6 +41,15 @@
 
 ## API
 
+- **وبلاگ نووا:** نوشتن پست/لایک/کامنت/فالو/گزارش همه rate-limited per کاربر
+  (`src/lib/rate-limit.ts`، `BLOG_POST_LIMIT`/`BLOG_ACTION_LIMIT`) و دو لایه مجوز
+  دارند: نشست + مالکیت/نقش. انتشار فقط از مسیر review (writer هرگز خود منتشر نمی‌کند)؛
+  `hidden` عمداً مسیر حذف امن است و حذف دائمی وجود ندارد. گزارش‌ها و اعتراض
+  (`is_appeal`) با مجوز `admin:blog:moderate` حل می‌شوند. محتوای مارک‌داون با
+  ReactMarkdown رندر می‌شود — HTML خام هرگز (`rehype-raw` نصب نشده). کاراکترهای
+  یکتای username در `blog_profiles` با CHECK سمت سرویس (`^[a-z0-9_]{3,32}$`) +
+  یونیک索引 DB enforce می‌شوند؛ هرگز دوباره استفاده نمی‌شوند. شمارنده‌های like/comment
+  در همان تراکنش write نگه‌داری می‌شوند (بدون drift).
 - همه endpointهای پیشرفت (`/api/progress*`) نشست را سمت سرور بررسی می‌کنند
   و برای مهمان 401 می‌دهند.
 - snapshot ارسالی کلاینت قبل از merge کاملاً sanitize می‌شود
