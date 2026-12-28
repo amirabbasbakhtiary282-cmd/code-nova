@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 
 describe("postgres schema", () => {
-  it("creates all 15 tables from the repository model", async () => {
+  it("creates all 22 tables from the repository model", async () => {
     const rows = await query<{ table_name: string }>(sql`
       select table_name from information_schema.tables
       where table_schema = 'public'
@@ -29,6 +29,12 @@ describe("postgres schema", () => {
     `);
     expect(rows.map((row) => row.table_name)).toEqual([
       "audit_logs",
+      "blog_comments",
+      "blog_follows",
+      "blog_post_likes",
+      "blog_posts",
+      "blog_profiles",
+      "blog_reports",
       "content_revisions",
       "courses",
       "enrollments",
@@ -37,6 +43,7 @@ describe("postgres schema", () => {
       "lesson_notes",
       "lesson_progress",
       "lessons",
+      "notifications",
       "quiz_attempts",
       "site_settings",
       "submission_history",

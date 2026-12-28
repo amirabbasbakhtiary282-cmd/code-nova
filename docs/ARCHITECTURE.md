@@ -44,5 +44,5 @@
 ## آینده
 - گسترش محتوا به ۱۰ دوره/۸۰+ درس
 - pass انیمیشن پیشرفته (parallax/sticky/tilt/reduced-motion/skeletons)
-- صفحات جدید (pricing/about/blog/roadmap/faq/contact/profile/changelog)
+- صفحات جدید (pricing/about/roadmap/faq/contact/changelog؛ blog/profile پیاده شده‌اند)
 - runner ایزوله کد + داوری تمرین + quiz engine

@@ -76,3 +76,7 @@ export function clientIpFromHeaders(headers: Headers): string {
 export const REGISTER_LIMIT = { limit: 10, windowMs: 60_000 } as const;
 /** Credential sign-in attempts allowed per IP per minute. */
 export const LOGIN_LIMIT = { limit: 30, windowMs: 60_000 } as const;
+/** Social writes (like/follow/comment/report) per user per minute. */
+export const BLOG_ACTION_LIMIT = { limit: 30, windowMs: 60_000 } as const;
+/** Post creation per user per hour. */
+export const BLOG_POST_LIMIT = { limit: 12, windowMs: 60 * 60_000 } as const;

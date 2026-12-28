@@ -41,6 +41,15 @@
 
 ## API
 
+- **وبلاگ نووا:** نوشتن پست/لایک/کامنت/فالو/گزارش همه rate-limited per کاربر
+  (`src/lib/rate-limit.ts`، `BLOG_POST_LIMIT`/`BLOG_ACTION_LIMIT`) و دو لایه مجوز
+  دارند: نشست + مالکیت/نقش. انتشار فقط از مسیر review (writer هرگز خود منتشر نمی‌کند)؛
+  `hidden` عمداً مسیر حذف امن است و حذف دائمی وجود ندارد. گزارش‌ها و اعتراض
+  (`is_appeal`) با مجوز `admin:blog:moderate` حل می‌شوند. محتوای مارک‌داون با
+  ReactMarkdown رندر می‌شود — HTML خام هرگز (`rehype-raw` نصب نشده). کاراکترهای
+  یکتای username در `blog_profiles` با CHECK سمت سرویس (`^[a-z0-9_]{3,32}$`) +
+  یونیک索引 DB enforce می‌شوند؛ هرگز دوباره استفاده نمی‌شوند. شمارنده‌های like/comment
+  در همان تراکنش write نگه‌داری می‌شوند (بدون drift).
 - همه endpointهای پیشرفت (`/api/progress*`) نشست را سمت سرور بررسی می‌کنند
   و برای مهمان 401 می‌دهند.
 - snapshot ارسالی کلاینت قبل از merge کاملاً sanitize می‌شود

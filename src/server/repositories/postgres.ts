@@ -31,6 +31,7 @@ import { RepositoryNotFoundError } from "./errors";
 import { createPgAdminUserRepository } from "./postgres-admin-users";
 import { createPgAdminCourseRepository } from "./postgres-content";
 import { createPgAdminContentRepository } from "./postgres-content-admin";
+import { createPgBlogRepository } from "./postgres-blog";
 import type {
   AdminOverviewStats,
   AdminReportsSnapshot,
@@ -955,5 +956,6 @@ export function createPostgresRepositories(): AppRepositories {
     adminCourses: createPgAdminCourseRepository(),
     adminContent: createPgAdminContentRepository(),
     settings: settingsRepo,
+    blog: createPgBlogRepository(),
   };
 }

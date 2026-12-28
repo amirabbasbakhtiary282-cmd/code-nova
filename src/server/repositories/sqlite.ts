@@ -47,6 +47,7 @@ import type {
 } from "./types";
 
 import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
+import { createSqliteBlogRepository } from "./sqlite-blog";
 
 export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
@@ -983,5 +984,6 @@ export function createSqliteRepositories(): AppRepositories {
     adminCourses: adminCoursesRepo,
     adminContent: adminContentRepo,
     settings: settingsRepo,
+    blog: createSqliteBlogRepository(),
   };
 }

@@ -336,6 +336,202 @@ export interface SettingsRepository {
   applyChanges(actorId: number, entries: Array<{ key: string; value: string }>): Promise<{ changedKeys: string[] }>;
 }
 
+/* ---------- Nova Blog & social (Phase 3) ---------- */
+
+export type BlogPostStatus = "draft" | "pending_review" | "published" | "hidden";
+export const BLOG_POST_STATUSES: readonly BlogPostStatus[] = ["draft", "pending_review", "published", "hidden"];
+export type BlogFeed = "latest" | "popular" | "foryou";
+export type BlogReportReason = "spam" | "abuse" | "misinformation" | "copyright" | "appeal" | "other";
+export const BLOG_REPORT_REASONS: readonly BlogReportReason[] = ["spam", "abuse", "misinformation", "copyright", "appeal", "other"];
+export type BlogReportStatus = "open" | "resolved" | "dismissed";
+export type BlogCommentStatus = "visible" | "hidden";
+
+export interface BlogProfileRecord {
+  id: string;
+  userId: number;
+  username: string;
+  displayName: string;
+  bio: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BlogAuthorSummary {
+  username: string;
+  displayName: string;
+}
+
+export interface BlogPostSummary {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  author: BlogAuthorSummary;
+  status: BlogPostStatus;
+  likeCount: number;
+  commentCount: number;
+  publishedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface BlogPostDetail extends BlogPostSummary {
+  authorId: number;
+  bodyMarkdown: string;
+  updatedAt: Date;
+}
+
+export interface BlogPostListQuery {
+  feed: BlogFeed;
+  /** The signed-in viewer, if any — drives the for-you feed. */
+  viewerId: number | null;
+  page: number;
+  pageSize: number;
+}
+
+export interface BlogPostListResult {
+  items: BlogPostSummary[];
+  total: number;
+}
+
+export interface BlogAuthorPage {
+  profile: BlogProfileRecord;
+  followerCount: number;
+  followingCount: number;
+  /** Whether the viewer follows this author; false for guests/self handled by caller. */
+  viewerFollows: boolean;
+  posts: BlogPostListResult;
+}
+
+export interface BlogCommentRecord {
+  id: string;
+  postId: string;
+  authorId: number;
+  author: BlogAuthorSummary;
+  parentId: string | null;
+  body: string;
+  status: BlogCommentStatus;
+  createdAt: Date;
+}
+
+export interface NewBlogPostInput {
+  title: string;
+  excerpt: string;
+  bodyMarkdown: string;
+}
+
+export interface BlogPostPatch {
+  title?: string;
+  excerpt?: string;
+  bodyMarkdown?: string;
+}
+
+export type BlogPostMutationResult =
+  | { ok: true; post: BlogPostDetail }
+  | { ok: false; reason: "not_found" | "not_editable" };
+
+export type BlogTransitionResult =
+  | { ok: true; changed: boolean; post: BlogPostDetail }
+  | { ok: false; reason: "not_found" | "invalid_transition" };
+
+export interface BlogReportRecord {
+  id: string;
+  /** Display name of the reporter (never the email); null when the account was deleted. */
+  reporterName: string | null;
+  targetType: "post" | "comment";
+  targetId: string;
+  /** Best-effort human label for the target (post title / comment excerpt). */
+  targetTitle: string | null;
+  /** For post targets, the public slug (for deep links); null for comments/missing posts. */
+  targetSlug: string | null;
+  reason: BlogReportReason;
+  details: string;
+  isAppeal: boolean;
+  status: BlogReportStatus;
+  createdAt: Date;
+}
+
+export type BlogReportResolution = "hide_target" | "dismiss";
+
+export interface NotificationRecord {
+  id: string;
+  category: string;
+  kind: string;
+  title: string;
+  href: string | null;
+  actorName: string | null;
+  readAt: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * Nova Blog & social features (Phase 3). Posts are authored by signed-in
+ * users, go through review (draft → pending_review → published | hidden), and
+ * are the only content the public feeds render. Every personal action
+ * (like, follow, comment, report) enforces the account-exists rule; writes
+ * that warrant an audit trail (review/publish/reject/hide, report
+ * resolution) write audit_logs in the same transaction.
+ *
+ * Likes and comment counts are denormalized on the post row and maintained
+ * inside the same transaction as the like/comment write, so they can never
+ * drift from the underlying rows. Reports reference both posts and comments
+ * polymorphically and are resolved by staff only.
+ */
+export interface BlogRepository {
+  /* profiles */
+  getProfileByUserId(userId: number): Promise<BlogProfileRecord | null>;
+  getProfileByUsername(username: string): Promise<BlogProfileRecord | null>;
+  /** Creates or updates the caller's profile. Throws on username unique violation. */
+  upsertOwnProfile(input: { userId: number; username: string; displayName: string; bio: string }): Promise<BlogProfileRecord>;
+  countFollowers(userId: number): Promise<number>;
+  countFollowing(userId: number): Promise<number>;
+
+  /* posts */
+  createDraft(authorId: number, input: NewBlogPostInput): Promise<BlogPostDetail>;
+  updateOwnPost(input: { authorId: number; postId: string; patch: BlogPostPatch }): Promise<BlogPostMutationResult>;
+  /** Public read: any status for the author/staff; published-only for everyone else. */
+  getPostBySlug(slug: string, viewerId: number | null, viewerCanModerate: boolean): Promise<BlogPostDetail | null>;
+  getPostById(postId: string): Promise<BlogPostDetail | null>;
+  listFeed(query: BlogPostListQuery): Promise<BlogPostListResult>;
+  listAuthorPosts(input: { username: string; viewerId: number | null; viewerCanModerate: boolean; page: number; pageSize: number }): Promise<BlogPostListResult | null>;
+  listOwnPosts(authorId: number): Promise<BlogPostSummary[]>;
+  /** draft → pending_review (author). Idempotent when already pending_review. */
+  submitForReview(input: { authorId: number; postId: string }): Promise<BlogTransitionResult>;
+  /** staff transition: pending_review → published (approve) | draft (reject) | any → hidden. */
+  staffTransition(input: { actorId: number; postId: string; to: "published" | "draft" | "hidden"; note?: string }): Promise<BlogTransitionResult>;
+  /** Review queue: pending_review posts, oldest first (fair FIFO). */
+  listReviewQueue(limit: number): Promise<BlogPostDetail[]>;
+  /** Admin list: every status, search by title, paginated, newest first. */
+  listAllPosts(input: { search: string; status: BlogPostStatus | "all"; page: number; pageSize: number }): Promise<BlogPostListResult>;
+  /** Real aggregate counts for the admin blog page. */
+  getAdminStats(): Promise<{ draft: number; pendingReview: number; published: number; hidden: number; openReports: number }>;
+
+  /* social */
+  toggleLike(input: { userId: number; postId: string }): Promise<{ liked: boolean; likeCount: number } | { ok: false; reason: "not_found" | "not_published" }>;
+  isLikedBy(postId: string, userId: number): Promise<boolean>;
+  toggleFollow(input: { followerId: number; followedId: number }): Promise<{ following: boolean } | { ok: false; reason: "self" | "not_found" }>;
+  isFollowing(followerId: number, followedId: number): Promise<boolean>;
+
+  /* comments */
+  listComments(postId: string): Promise<BlogCommentRecord[]>;
+  addComment(input: { authorId: number; postId: string; parentId: string | null; body: string }): Promise<
+    | { ok: true; comment: BlogCommentRecord }
+    | { ok: false; reason: "not_found" | "not_published" | "parent_mismatch" | "parent_hidden" }
+  >;
+
+  /* reports */
+  createReport(input: { reporterId: number; targetType: "post" | "comment"; targetId: string; reason: BlogReportReason; details: string; isAppeal: boolean }): Promise<{ ok: true; reportId: string } | { ok: false; reason: "not_found" }>;
+  listOpenReports(input: { page: number; perPage: number }): Promise<{ items: BlogReportRecord[]; total: number }>;
+  resolveReport(input: { actorId: number; reportId: string; resolution: BlogReportResolution }): Promise<
+    | { ok: true; targetType: "post" | "comment" | null }
+    | { ok: false; reason: "not_found" | "already_resolved" }
+  >;
+
+  /* notifications */
+  listNotifications(userId: number, limit: number): Promise<NotificationRecord[]>;
+  unreadNotificationCount(userId: number): Promise<number>;
+  markNotificationsRead(userId: number, ids: string[] | null): Promise<number>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -348,6 +544,7 @@ export interface AppRepositories {
   adminCourses: AdminCourseRepository;
   adminContent: AdminContentRepository;
   settings: SettingsRepository;
+  blog: BlogRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */

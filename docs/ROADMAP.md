@@ -23,13 +23,15 @@
    enforced registration gate + public banner, super_admin-only settings/
    admin-role grants, data-driven user role management) ✅
    (`docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
-   Remaining: `/admin/blog` is still a placeholder ⏳; permanent account
+   Done: `/admin/blog` is real ✅ (review queue, audited publish/reject/hide,
+   report resolution). Remaining: permanent account
    deletion remains deferred; E2E is a known CI limitation (owner directive
    2026-12-28) and not a gate.
 8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
-9. Additional public pages: pricing, about, blog, roadmap, faq, contact,
-   changelog ⏳ (profile exists; blog is future work in Phase 3)
+9. Additional public pages: pricing, about, roadmap, faq, contact,
+   changelog ⏳ (profile exists; **Nova Blog is live** in Phase 3: /blog, /blog/[slug],
+   /blog/author/[username], /blog/me, /notifications)
 10. Secure code runner architecture (isolated execution) ⏳
 11. Nova AI internal intelligence engine ⏳ (Phase 2 of the development roadmap)
 12. Project ecosystem, portfolio & certificates ⏳

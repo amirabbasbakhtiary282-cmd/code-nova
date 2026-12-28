@@ -3,8 +3,10 @@
 > **Audited baseline:** 2026-12-28. Branch `arena/96b70f60-code-nova`
 > (PR #13) — Stage 0 docs + Stage 1.1 account lifecycle + Courses module
 > (`020f642`) + Content Studio + **Phase 2 admin completion** (RBAC matrix,
-> reports, security/audit viewer, enforced settings). All green checks:
-> typecheck, lint, **315** Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`,
+> reports, security/audit viewer, enforced settings) + **Phase 3 Nova Blog**
+> (public feed/article/author, compose, notifications, admin moderation
+> console). All green checks:
+> typecheck, lint, **336** Vitest tests, `qa:content`, `qa:quizzes`, `qa:db`,
 > `qa:db:pg`, `drizzle-kit check`, production build.
 > **Playwright E2E = KNOWN CI LIMITATION (owner directive 2026-12-28):** not a
 > gate, not weakened, never reported PASS without a real run. See
@@ -33,7 +35,7 @@
 5. **E2E coverage** — **STOPPED per owner directive (2026-12-28).** E2E remains a known CI limitation (see header). `e2e/admin-courses.spec.ts`, `e2e/admin-content.spec.ts` exist with three unverified annotation-derived fixes (`7b8e209`, `88306b7`, `17bc0e3`); do not re-diagnose or chase further fixes; do not mark E2E PASS; it is not a blocker for any phase. Extend E2E only if the owner lifts this directive.
 6. **Hardening**: nonce-based CSP (remove `unsafe-inline`), and verify audit-log retention/rotation.
 
-**Exit criteria:** every admin nav item is real or an explicit, accurate placeholder (✅ after Phase 2 — only `/admin/blog` remains a placeholder); account lifecycle works (✅ done); full RBAC audit trail (✅ done); ~~E2E green on CI~~ **removed as a gate (owner directive): E2E is a known limitation, not a release criterion.**
+**Exit criteria:** every admin nav item is real (✅ after Phase 3 — no placeholder remains); account lifecycle works (✅ done); full RBAC audit trail (✅ done); ~~E2E green on CI~~ **removed as a gate (owner directive): E2E is a known limitation, not a release criterion.**
 
 ---
 
@@ -50,16 +52,18 @@
 
 ---
 
-## Phase 3 — Nova Blog & social features
+## Phase 3 — Nova Blog & social features ✅ **Done (2026-12-28, on PR #13)**
 **Goal:** a real Nova Blog plus lightweight social layers on top of the existing user base.
 
-1. **Blog data model** (migration): `posts`, `post_tags`, `comments`, (optional) `reactions`. Author = existing `users` + `user_roles`.
-2. **Admin blog management** under `/admin/blog` (currently a placeholder) using the established permission + audit pattern.
-3. **Public blog** routes (`/blog`, `/blog/[slug]`) honoring RTL design + SEO (per-article unique titles/descriptions like lessons).
-4. **Social**: comments/reactions with server validation, rate limiting (reuse `src/lib/rate-limit.ts`), and moderation hooks; author role checks.
-5. **QA**: blog content validation script (frontmatter, slugs, published flags).
+Implemented (single primary PostgreSQL; legacy SQLite throws `RepositoryUnsupportedError` for blog, same pattern as the content studio):
 
-**Exit criteria:** blog is CRUD-complete via admin, public-readable, RTL/premium styled, and social actions are rate-limited and moderated.
+1. **Blog data model** (`drizzle-pg/0005_blog.sql`, legacy `drizzle/0007_blog.sql`): `blog_profiles`, `blog_posts`, `blog_post_likes`, `blog_follows`, `blog_comments` (self-FK `parent_id`, one reply level enforced by the UI), `blog_reports` (post/comment, incl. `is_appeal`), `notifications` (generic, in-app). Author = existing `users`; author display identity = `blog_profiles` (unique `username`).
+2. **Admin blog management** at `/admin/blog` (placeholder removed): live stats (draft/pending/published/hidden/open reports), FIFO review queue, publish (audited `blog.post.publish`), reject-to-draft (`blog.post.reject`), hide (`blog.post.hide`, moderator-only), all-posts list with search/status/pagination, and a report queue with «مخفی‌کردن محتوا» (`blog.report.resolve`) / «رد گزارش» (`blog.report.dismiss`) — every action behind the exact `admin:blog:review|moderate` permission and audited in the same transaction.
+3. **Public blog**: `/blog` (feeds latest/popular/foryou — for-you = followed authors, with an honest latest fallback; nothing is presented as a personalized ML ranking), `/blog/[slug]` (published-only for guests; author/staff preview otherwise; per-post title/description metadata, ReactMarkdown — no raw HTML), `/blog/author/[username]` (follow/unfollow, follower counts), `/blog/new` + `/blog/edit/[id]` (composer, draft/submit), `/blog/me` (profile: unique username `^[a-z0-9_]{3,32}$`, display name, bio), `/notifications` (in-app list + mark-all-read) + header bell fed by `/api/notifications/unread-count`.
+4. **Social rules**: likes/comments/follows/reports are rate-limited per user (`src/lib/rate-limit.ts`, BLOG_ACTION_LIMIT/BLOG_POST_LIMIT); comment replies notify both the post author and the parent comment author; publish/reject/comment/like/follow write notifications; denormalized `like_count`/`comment_count` maintained in the same transaction as the write. Review flow `draft → pending_review → published` — writers can never publish; `hidden` is the safe removal path; permanent deletion is deliberately not offered.
+5. **Tests**: `tests/blog.test.ts` (21 integration tests on PGlite: lifecycle, visibility rules, feed ordering, like/follow/comment/notification consistency, report resolution + audit, permission gates, rate limiting). Blog tables covered by `tests/postgres-migrations.test.ts` (22 tables).
+
+**Not built (deliberate):** tags/categories, RSS, bookmarks, search-in-blog (tracked under global search), scheduled publish, edit history for posts (revisions exist only for course content), DMs/groups/chat (explicitly out of scope), PWA badge push. **Exit criteria met:** admin CRUD-complete (moderation, not hard delete), public RTL readable, social actions rate-limited and moderated, all audited.
 
 ---
 
@@ -127,17 +131,17 @@ The owner mandated completion of the full product roadmap autonomously, staged i
 | # | Module | Status |
 |---|---|---|
 | 1 | Courses + Content Studio (draft/review/publish, revisions/rollback, block content model) | Partially done — courses/content CRUD + snapshots + rollback + published-only projections done; **scheduled publish, autosave, block content model (text/heading/image/code/table/callout/quote/exercise/quiz/file) pending** |
-| 2 | Admin panel: users/courses/content/Nova Blog/reports/security/settings | Users ✅ · courses ✅ · content ✅ · reports ✅ · security ✅ · settings ✅ · **Nova Blog admin pending** |
+| 2 | Admin panel: users/courses/content/Nova Blog/reports/security/settings | Users ✅ · courses ✅ · content ✅ · reports ✅ · security ✅ · settings ✅ · **Nova Blog ✅** |
 | 3 | RBAC: Super Admin/Admin/Content Manager/Writer/Reviewer/Instructor/Moderator/Analyst, deny-by-default, audited sensitive ops | ✅ Done (2026-12-28) — code-mapped matrix + super_admin-only `admin` grant path |
 | 4 | Analytics: aggregate dashboard (users, enrollments, completion, quizzes, social, content performance, system health); no unnecessary PII | Partially done — overview dashboard + /admin/reports (14-day trends, top courses) ✅; quiz/content-performance/system-health depth pending |
-| 5 | Nova Blog: profiles, follow/unfollow, For You/Latest/Popular feeds, posts, likes, threaded comments, content reports, notifications (no DMs/groups/chat) | ⏳ Next phase |
+| 5 | Nova Blog: profiles, follow/unfollow, For You/Latest/Popular feeds, posts, likes, threaded comments, content reports, notifications (no DMs/groups/chat) | ✅ Done (2026-12-28) — see Phase 3 section; in-app notifications only (PWA push tracked under #12) |
 | 6 | Global search: courses/lessons/paths/posts/projects/users, type/level/date/popularity filters; PostgreSQL FTS + Persian normalization only | ⏳ Pending |
 | 7 | Learning intelligence: optional onboarding, skill profile, placement test, learning paths, prerequisites, skip-known, progress analytics | ⏳ Pending (prerequisite model exists on `courses`) |
 | 8 | Nova AI: Tutor/Code/Path/Quiz/Insights/Feedback — local rule-based engine first, extension seam for a secure provider, stepwise guidance (never instant answers) | ⏳ Pending |
 | 9 | Projects: milestones, rubrics, progress saving, evaluation; public portfolio with privacy control; GitHub connection later | ⏳ Pending |
 | 10 | Certificates: unique id, date, QR, validation page, PDF; no official-accreditation claims | ⏳ Pending |
 | 11 | Gamification: XP, badges, challenges, streaks — learning-centered | Partially done — streak/stats/achievements exist (`src/features/gamification`); challenges/XP depth pending |
-| 12 | Notifications: in-app + PWA, categories, settings, bulk mark-read, quiet hours, independent security notice | ⏳ Pending |
+| 12 | Notifications: in-app + PWA, categories, settings, bulk mark-read, quiet hours, independent security notice | Partially done — in-app notifications + unread badge + /notifications page with bulk mark-read (Phase 3) ✅; PWA push, per-category settings, quiet hours, security channel pending |
 | 13 | PWA/offline: installable, limited offline cache of chosen lessons, resume position, sync on reconnect; no sensitive caching | ⏳ Pending |
 | 14 | i18n/theme: Persian default, English-ready, `/fa` + `/en` routes, RTL/LTR, localized dates/numerals, light/dark | Partially done — Persian RTL-first + light/dark done; locale routing pending |
 | 15 | Assessment & moderation: deterministic objective scoring (done, 60% threshold), AI-assisted review for subjective/code + human review, appeal flow, **no AI-only permanent bans** | Partially done — deterministic quiz scoring ✅; subjective/code review + moderation/appeal pending |

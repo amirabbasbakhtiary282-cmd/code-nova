@@ -36,7 +36,7 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 
 | مسیر | نقش |
 |---|---|
-| `src/db/schema.pg.ts` | اسکیمای PostgreSQL (۱۵ جدول، منبع حقیقت) |
+| `src/db/schema.pg.ts` | اسکیمای PostgreSQL (۲۲ جدول، منبع حقیقت) |
 | `drizzle-pg/` | migrationهای PostgreSQL (SQL) + snapshot + journal |
 | `drizzle.config.pg.ts` | تنظیم Drizzle Kit برای تولید migration |
 | `src/db/pg.ts` | اتصال (pg/PGlite)، اجرای migration، seed، health |
@@ -46,12 +46,13 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 | `scripts/import-sqlite-to-postgres.ts` | import ایمن داده قدیمی (dry-run پیش‌فرض) |
 | `src/app/api/health` | probe عملیاتی |
 
-## مدل‌ها (۱۵ جدول، ۱:۱ با اسکیمای SQLite قبلی)
+## مدل‌ها (۲۲ جدول، ۱:۱ با اسکیمای SQLite قبلی)
 
 `users`, `user_roles`, `courses`, `lessons`, `exercises`, `enrollments`,
 `lesson_progress`, `submissions`, `quiz_attempts`, `submission_history`,
 `lesson_notes`, `lesson_bookmarks`, `audit_logs`, `content_revisions`,
-`site_settings`
+`site_settings`, `blog_profiles`, `blog_follows`, `blog_posts`,
+`blog_post_likes`, `blog_comments`, `blog_reports`, `notifications`
 
 تغییرهای مرحله‌ی مدیریت محتوا (۲۰۲۶-۱۲-۲۸):
 - `lessons.status` و `exercises.status` (`published` پیش‌فرض؛ `draft` برای
@@ -62,6 +63,33 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
   `note`، `actor_id` (FK → users، `SET NULL`)، `created_at`؛
   ایندکس `content_revisions_entity_idx (entity_type, entity_key, created_at)`.
   هم‌تراکنش با نوشتن و ردیف audit ثبت می‌شود؛ rollback همیشه ممکن است.
+
+تغییرات فاز ۳ — وبلاگ نووا (۲۰۲۶-۱۲-۲۸):
+- `blog_profiles`: `id` uuid PK، `user_id` یکتا (FK → users، cascade)، `username` یکتا
+  (`^[a-z0-9_]{3,32}$` — در سرویس enforce و یکتایی در دیتابیس)، `display_name` (≤۸۰)،
+  `bio` (≤۲۸۰)، `created_at`/`updated_at`.
+- `blog_posts`: `id` uuid PK، `author_id` (FK → users، cascade)، `slug` یکتا (کورِ تصادفی)،
+  `title` (≤۱۸۰)، `excerpt` (≤۲۸۰)، `body_markdown` (≤۲۰٬۰۰۰)،
+  `status` (`draft|pending_review|published|hidden`)، `like_count`/`comment_count` دنورمالایزشده
+  (همان تراکنشِ لایک/کامنت)، `published_at` (null تا زمان انتشار). ایندکس‌های
+  `blog_posts_status_published_idx (status, published_at)` و `blog_posts_author_idx (author_id, created_at)`.
+- `blog_post_likes`: `id` uuid PK، `post_id` + `user_id` یکتا (FK cascade) — یک لایک هر کاربر.
+- `blog_follows`: `id` uuid PK، `follower_id` + `followed_id` یکتا (FK cascade)، ایندکس `followed_id`.
+- `blog_comments`: `id` uuid PK، `post_id` (FK cascade)، `author_id` (FK cascade)،
+  `parent_id` (self-FK، `SET NULL` — پاسخ واحدِ سلسله‌مراتبی)، `body` (≤۲۰۰۰)،
+  `status` (`visible|hidden`). ایندکس `(post_id, created_at)`. شمارنده‌ی کامنت‌های
+  قابل‌نمایش روی پست نگه‌داری می‌شود.
+- `blog_reports`: `id` uuid PK، `reporter_id` (FK → users، `SET NULL`)،
+  `target_type` (`post|comment`)، `target_id` (پلی‌مورفیک — عمداً بدون FK)،
+  `reason` (`spam|abuse|misinformation|copyright|appeal|other`)، `details` (≤۱۰۰۰)،
+  `is_appeal` (اعتراض نویسنده به تصمیم نظارتی)، `status` (`open|resolved|dismissed`)،
+  `resolved_by`/`resolved_at`. ایندکس `(status, created_at)`.
+- `notifications`: `id` uuid PK، `user_id` (FK cascade)، `category`
+  (`blog|social|system|security`)، `kind` (مثلاً `blog.post.liked`)، `actor_id`
+  (FK → users، `SET NULL`)، `title` (≤۲۰۰)، `href` (مسیر داخلی ≤۳۰۰)،
+  `read_at` (null = خوانده‌نشده). ایندکس‌های `(user_id, created_at)` و `(user_id, read_at)`.
+- این جدول‌ها **مخصوص PostgreSQL/PGlite** هستند؛ درایور legacy SQLite برای ماژول وبلاگ
+  `RepositoryUnsupportedError` می‌دهد (همان الگوی admin content) — تک پیاده‌سازی مرجع.
 
 تغییرات مرحله‌ی RBAC/تنظیمات (۲۰۲۶-۱۲-۲۸):
 - `site_settings`: `id` uuid (`gen_random_uuid()`) PK، `key` متن **یکتا**، `value`
@@ -150,9 +178,12 @@ npm run db:status     # گزارش اتصال/تعداد migration/تعداد د
   `0003_content_studio` (ستون‌های `status` روی `lessons`/`exercises` و جدول
   `content_revisions`)،
   `0004_site_settings` (جدول `site_settings` + ایندکس یکتای `site_settings_key_idx`
-  + ایندکس `audit_logs_created_at_idx`)
+  + ایندکس `audit_logs_created_at_idx`)،
+  `0005_blog` (جدول‌های `blog_*` و `notifications` + ایندکس‌ها؛
+  `parent_id` خودارجاع در `blog_comments`)
   (یکتایی `client_key` از حالت global به ترکیب `(user_id, client_key)` تغییر کرد).
-  درایور قدیمی SQLite نیز همان توالی را در `0000…0006_site_settings.sql` دارد (parity).
+  درایور قدیمی SQLite نیز همان توالی را در `0000…0007_blog.sql` دارد (parity؛
+  اسکریپت وبلاگ روی SQLite عمداً پشتیبانی نمی‌شود).
 - migrationهای اعمال‌شده ویرایش نمی‌شوند؛ تغییر جدید = فایل جدید در `drizzle-pg/`.
 - روی **سرور واقعی**، هم `DB_AUTO_MIGRATE` و هم `DB_AUTO_SEED` پیش‌فرض خاموش‌اند؛
   migration و seed مرحله استقرار است (`npm run db:migrate` / `db:seed`) — در

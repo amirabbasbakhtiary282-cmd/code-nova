@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Brand } from "./brand";
 import { MobileNav } from "./mobile-nav";
+import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
 const baseNavItems = [
@@ -16,6 +17,7 @@ const baseNavItems = [
   { href: "/courses", label: "دوره‌ها" },
   { href: "/lab", label: "آزمایشگاه" },
   { href: "/exercises", label: "تمرین‌ها" },
+  { href: "/blog", label: "وبلاگ" },
 ];
 
 export function Header() {
@@ -61,6 +63,7 @@ export function Header() {
           <ThemeToggle />
           {isAuthenticated ? (
             <>
+              <NotificationBell />
               <span className="hidden max-w-36 truncate text-xs text-muted-foreground xl:inline" title={session?.user?.email ?? undefined}>
                 {session?.user?.name || session?.user?.email}
               </span>
@@ -75,6 +78,7 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-1 lg:hidden">
+          {isAuthenticated ? <NotificationBell /> : null}
           <ThemeToggle />
           <button
             type="button"

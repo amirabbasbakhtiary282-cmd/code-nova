@@ -8,7 +8,7 @@
 ناوبری ماژولار (مرحله اول)، مدیریت کاربران/نقش‌ها (مرحله دوم)، غیرفعال‌سازی حساب
 (مرحله سوم)، مدیریت دوره‌ها (مرحله چهارم)، استودیو محتوا با تاریخچه بازبینی (مرحله پنجم)
 و RBAC کامل + گزارش‌ها/امنیت/تنظیمات واقعی (مرحله ششم) در دسترس‌اند.
-تنها ماژول placeholder باقی‌مانده `/admin/blog` است (فاز بعدی نقشه راه).
+هیچ ماژول placeholder در `/admin` باقی نمانده است — `/admin/blog` هم واقعی شد (فاز ۳).
 
 ## الزامات امنیتی که رعایت شده
 
@@ -109,14 +109,14 @@ src/server/repositories/*         roles.listRolesForUser + admin.getOverviewStat
 | `/admin/content/lessons/[courseSlug]/[lessonSlug]` | واقعی (مرحله ۵) | ویرایش کامل درس با اعتبارسنجی سروری + انتشار/لغو انتشار + تاریخچه بازبینی و بازگردانی |
 | `/admin/content/exercises` | واقعی (مرحله ۵) | فهرست تمرین‌ها با جست‌وجو/فیلتر دوره/وضعیت؛ ساخت پیش‌نویس تمرین |
 | `/admin/content/exercises/[slug]` | واقعی (مرحله ۵) | ویرایش کامل تمرین با اعتبارسنجی سروری + انتشار/لغو انتشار + تاریخچه بازبینی |
-| `/admin/blog` | placeholder | Nova Blog — فاز بعدی نقشه راه |
+| `/admin/blog` | واقعی (فاز ۳) | آمار زنده (پیش‌نویس/منتظر بازبینی/منتشر/مخفی/گزارش باز)؛ صف بازبینی FIFO — انتشار و «رد به پیش‌نویس»؛ فهرست همه‌ی مقاله‌ها با جست‌وجو و فیلتر وضعیت؛ صف گزارش‌ها — «مخفی‌کردن محتوا» (فقط moderator) یا «رد گزارش»؛ همه تراکنشی + ردیف `audit_logs` |
 | `/admin/reports` | واقعی (مرحله ۶) | گزارش‌های تجمیعی ۱۴روزه UTC + ۵ دوره برتر بر اساس ثبت‌نام؛ PII-free؛ روزهای بی‌داده صفر نمایش داده می‌شوند |
 | `/admin/security` | واقعی (مرحله ۶) | نمایش صفحه‌بندی‌شده‌ی `audit_logs` (جدیدترین اول) با فیلتر پیشوند `action`؛ بدون ایمیل بازیگر؛ نشست‌ها stateless JWT‌اند و تک‌تک قابل ابطال نیستند — اثر غیرفعال‌سازی حساب بلافاصله اعمال می‌شود |
 | `/admin/settings` | واقعی (مرحله ۶) | تنظیمات اجباری سایت در `site_settings` — `site.registration.open` (بستن ثبت‌نام عمومی) و `site.announcement.banner` (اعلان سراسری)؛ خواندن با `admin:settings:view`، تغییر فقط با `admin:settings:manage` (super_admin) |
 
-placeholder باقی‌مانده (فقط `/admin/blog`) یک کامپوننت مشترک (`AdminPlaceholder`) دارد: نام ماژول،
-اینکه چه چیزی پیاده نشده، اینکه هیچ داده‌ای نمایش/اقدامی انجام نمی‌شود، و گام بعدی.
-بنابراین هیچ داده‌ای «واقعیِ جعلی» در آن نیست.
+هیچ ماژول placeholder در `/admin` باقی نیست؛ همه‌ی صفحه‌ها داده‌ی زنده می‌خوانند و
+اقدام‌های تخریب‌گر (انتشار/رد/مخفی‌سازی/حل گزارش) با تأیید صریح و ثبت audit انجام می‌شوند.
+حذف دائمی مقاله عمداً وجود ندارد — مسیر امن `hidden` است.
 
 **ناوبری هوشیار به مجوز:** آیتم‌های `AdminNav` بر اساس مجوزهای holder فیلتر می‌شوند؛
 صفحه‌ها همان مجوزها را سمت سرور دوباره بررسی می‌کنند (defense in depth). کاربرِ
@@ -516,9 +516,19 @@ COMMIT;
 - `tests/admin-reports.test.ts` — `fillDailySeries` (تکمیل پنجره + صفرها + clamp)،
   شکل snapshot زنده، گیت `admin:reports:view`، پارس/اعتبارسنجی query امنیت، لیست
   audit (جدیدترین اول، فیلتر پیشوند، نام بازیگر).
-- `tests/postgres-migrations.test.ts` — ۱۵ جدول.
+- `tests/postgres-migrations.test.ts` — ۲۲ جدول (شامل `blog_*` و `notifications`).
+- `tests/blog.test.ts` — ۲۱ تست یکپارچه‌ی فاز ۳: اعتبارسنجی ورودی، upsert پروفایل،
+  قیف draft→pending→published، قوانین رؤیت، feedها (latest/popular/foryou با
+  fallback)، لایک/فالو/کامنت + شمارش در همان تراکنش، اعلان‌ها، صف گزارش و
+  resolution/dismiss با audit، rate limiting.
 
 ### migrationهای مرحله ۶
 - `drizzle-pg/0004_site_settings.sql` / `drizzle/0006_site_settings.sql`: جدول
   `site_settings` + ایندکس یکتای key + `audit_logs_created_at_idx`. Additive؛ هیچ
   داده‌ی موجودی لمس نمی‌شود؛ روی دیتابیس زنده اجرا نشده است.
+
+### migrationهای فاز ۳
+- `drizzle-pg/0005_blog.sql` / `drizzle/0007_blog.sql`: جدول‌های `blog_profiles`،
+  `blog_posts`، `blog_post_likes`، `blog_follows`، `blog_comments`،
+  `blog_reports`، `notifications` + ایندکس‌ها. Additive؛ هیچ داده‌ی موجودی
+  لمس نمی‌شود؛ روی دیتابیس زنده اجرا نشده است.
