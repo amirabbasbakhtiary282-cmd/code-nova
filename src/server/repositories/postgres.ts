@@ -32,6 +32,8 @@ import { createPgAdminUserRepository } from "./postgres-admin-users";
 import { createPgAdminCourseRepository } from "./postgres-content";
 import { createPgAdminContentRepository } from "./postgres-content-admin";
 import { createPgBlogRepository } from "./postgres-blog";
+import { createPgLearningRepository } from "./postgres-learning";
+import { createPgSearchRepository } from "./postgres-search";
 import type {
   AdminOverviewStats,
   AdminReportsSnapshot,
@@ -957,5 +959,7 @@ export function createPostgresRepositories(): AppRepositories {
     adminContent: createPgAdminContentRepository(),
     settings: settingsRepo,
     blog: createPgBlogRepository(),
+    learning: createPgLearningRepository(),
+    search: createPgSearchRepository(),
   };
 }

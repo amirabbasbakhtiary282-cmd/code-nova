@@ -10,8 +10,10 @@ const courseLinks = [
 const productLinks = [
   { href: "/lab", label: "آزمایشگاه" },
   { href: "/exercises", label: "تمرین‌ها" },
+  { href: "/path", label: "مسیر یادگیری" },
+  { href: "/search", label: "جست‌وجو" },
+  { href: "/blog", label: "وبلاگ نووا" },
   { href: "/dashboard", label: "داشبورد" },
-  { href: "/profile", label: "پروفایل" },
 ];
 
 export function Footer() {

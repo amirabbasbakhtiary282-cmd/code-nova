@@ -43,6 +43,13 @@
       "when": 1798485314570,
       "tag": "0005_blog",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798489562599,
+      "tag": "0006_learning",
+      "breakpoints": true
     }
   ]
 }

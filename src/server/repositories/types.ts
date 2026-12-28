@@ -532,6 +532,109 @@ export interface BlogRepository {
   markNotificationsRead(userId: number, ids: string[] | null): Promise<number>;
 }
 
+
+/* ---------- Learning intelligence & global search (Phase 4) ---------- */
+
+export type { LearningLevel } from "@/lib/learning-shared";
+import type { LearningLevel } from "@/lib/learning-shared";
+export type OnboardingState = "pending" | "completed" | "skipped";
+
+/**
+ * Private, per-account learning profile created by the (skippable) onboarding
+ * flow. Never exposed to staff surfaces or other users. `confirmedLevel` is
+ * the level of record; `placementLevel` is only the deterministic suggestion.
+ */
+export interface LearningProfileRecord {
+  userId: number;
+  selfLevel: string; // 'unknown' | LearningLevel
+  placementLevel: LearningLevel | null;
+  confirmedLevel: LearningLevel;
+  goals: string[];
+  interests: string[];
+  weeklyMinutes: number | null;
+  activePath: string | null;
+  skippedCourseSlugs: string[];
+  onboardingState: OnboardingState;
+  onboardingCompletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface LearningProfileInput {
+  selfLevel: string;
+  placementLevel: LearningLevel | null;
+  confirmedLevel: LearningLevel;
+  goals: string[];
+  interests: string[];
+  weeklyMinutes: number | null;
+  activePath: string | null;
+}
+
+export interface NotificationPreferenceRecord {
+  category: string;
+  inAppEnabled: boolean;
+  pushEnabled: boolean;
+}
+
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Learning intelligence (Phase 4). Like the blog repository, every read is
+ * scoped to the owning user — there is deliberately NO staff/admin surface
+ * here: learning profiles are private. Writes are single transactions.
+ */
+export interface LearningRepository {
+  getLearningProfile(userId: number): Promise<LearningProfileRecord | null>;
+  upsertLearningProfile(userId: number, input: LearningProfileInput): Promise<LearningProfileRecord>;
+  /** Replaces the skip set («این را بلدم»); inserts the profile row when missing. Returns the sanitized set. */
+  setSkippedCourses(userId: number, slugs: string[]): Promise<string[]>;
+  /** Marks onboarding skipped; inserts the row when missing. */
+  skipOnboarding(userId: number): Promise<void>;
+  /** Updates ONLY active_path (insert-if-missing); null = automatic suggestion. */
+  setActivePath(userId: number, activePath: string | null): Promise<void>;
+  deleteLearningProfile(userId: number): Promise<boolean>;
+  /** Completed lesson counts per course slug, for path progress assembly. */
+  getCompletedLessonsByCourse(userId: number): Promise<Array<{ courseSlug: string; completed: number }>>;
+  listNotificationPreferences(userId: number): Promise<NotificationPreferenceRecord[]>;
+  /** Per-category in-app/push toggles. The "security" category is not storable (throws). */
+  setNotificationPreference(userId: number, category: string, patch: { inAppEnabled?: boolean; pushEnabled?: boolean }): Promise<NotificationPreferenceRecord>;
+  upsertPushSubscription(input: { userId: number; endpoint: string; p256dh: string; auth: string; userAgent?: string | null }): Promise<void>;
+  removePushSubscription(userId: number, endpoint: string): Promise<boolean>;
+  listPushSubscriptions(userId: number): Promise<PushSubscriptionRecord[]>;
+}
+
+export type SearchResultType = "course" | "lesson" | "path" | "project" | "post" | "user";
+
+export interface SearchHit {
+  type: SearchResultType;
+  title: string;
+  subtitle: string | null;
+  url: string;
+  /** Rank score (higher is better); only comparable within the same query. */
+  score: number;
+}
+
+export interface SearchGroup {
+  type: SearchResultType;
+  /** Total matches in the database (before the limit). */
+  total: number;
+  hits: SearchHit[];
+}
+
+/**
+ * Global search, PostgreSQL FTS only (the SQLite rollback driver reports
+ * unsupported). Only published, public entities are searchable.
+ */
+export interface SearchRepository {
+  searchGroup(input: { query: string; type: SearchResultType; limit: number }): Promise<SearchGroup>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -545,6 +648,8 @@ export interface AppRepositories {
   adminContent: AdminContentRepository;
   settings: SettingsRepository;
   blog: BlogRepository;
+  learning: LearningRepository;
+  search: SearchRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */

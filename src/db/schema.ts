@@ -477,6 +477,70 @@ export const notifications = sqliteTable(
   ],
 );
 
+
+export const learningProfiles = sqliteTable("learning_profiles", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  selfLevel: text("self_level").notNull().default("unknown"),
+  placementLevel: text("placement_level"),
+  confirmedLevel: text("confirmed_level").notNull().default("beginner"),
+  goals: text("goals").notNull().default("[]"),
+  interests: text("interests").notNull().default("[]"),
+  weeklyMinutes: integer("weekly_minutes"),
+  activePath: text("active_path"),
+  skippedCourseSlugs: text("skipped_course_slugs").notNull().default("[]"),
+  onboardingState: text("onboarding_state").notNull().default("pending"),
+  onboardingCompletedAt: integer("onboarding_completed_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const notificationPreferences = sqliteTable(
+  "notification_preferences",
+  {
+    id: text("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    inAppEnabled: integer("in_app_enabled", { mode: "boolean" }).notNull().default(true),
+    pushEnabled: integer("push_enabled", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [uniqueIndex("notification_preferences_user_category_idx").on(t.userId, t.category)],
+);
+
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_idx").on(t.endpoint),
+    index("push_subscriptions_user_idx").on(t.userId),
+  ],
+);
+
 export type BlogProfileRow = typeof blogProfiles.$inferSelect;
 export type BlogFollowRow = typeof blogFollows.$inferSelect;
 export type BlogPostRow = typeof blogPosts.$inferSelect;
@@ -484,3 +548,6 @@ export type BlogPostLikeRow = typeof blogPostLikes.$inferSelect;
 export type BlogCommentRow = typeof blogComments.$inferSelect;
 export type BlogReportRow = typeof blogReports.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
+export type LearningProfileRow = typeof learningProfiles.$inferSelect;
+export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

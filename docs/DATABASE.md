@@ -88,8 +88,32 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
   (`blog|social|system|security`)، `kind` (مثلاً `blog.post.liked`)، `actor_id`
   (FK → users، `SET NULL`)، `title` (≤۲۰۰)، `href` (مسیر داخلی ≤۳۰۰)،
   `read_at` (null = خوانده‌نشده). ایندکس‌های `(user_id, created_at)` و `(user_id, read_at)`.
+
+تغییرات مرحله‌ی ۴ — «هوش یادگیری» (۲۰۲۶-۱۲-۲۸):
+- `learning_profiles`: یک ردیف به ازای هر حساب (`user_id` PK، FK cascade) — کاملاً
+  **خصوصی**: هیچ سطح ادمین/staff به آن دسترسی ندارد. `self_level` (`unknown|beginner|intermediate|advanced`)،
+  `placement_level` (پیشنهاد قطعیِ آزمون ثابت، null تا قبل از شرکت)، `confirmed_level`
+  (سطحِ نهایی و رکورددار)، `goals`/`interests` (JSON string[] با کلیدهای کنترل‌شده در
+  `src/lib/learning-shared.ts`)، `weekly_minutes`، `active_path` (slug مسیر گلچین‌شده،
+  null = پیشنهاد خودکار بر پایه‌ی پیشرفت)، `skipped_course_slugs` (JSON string[] —
+  «این را بلدم»؛ فقط برای پیش‌نیاز مسیرها، هرگز XP/تکمیل نمی‌دهد)، `onboarding_state`
+  (`pending|completed|skipped`) و `onboarding_completed_at`.
+- `notification_preferences`: `user_id` + `category` (`blog|social|system`، یکتا با
+  ایندکس `notification_preferences_user_category_idx`)، `in_app_enabled` (پیش‌فرض true)،
+  `push_enabled` (پیش‌فرض false). دسته‌ی `security` عمداً قابل ذخیره نیست — همیشه و
+  همه‌جا تحویل داده می‌شود. ردیفِ وجودنداشته = in-app روشن / push خاموش.
+- `push_subscriptions`: اشتراک‌های Web Push (`endpoint` یکتا با ایندکس، `p256dh`، `auth`،
+  `user_agent` اختیاری ≤۳۰۰). endpoint مثل credential است و فقط نزد مالک نگه‌داری می‌شود.
+- `normalize_search_text(text)`: تابع `IMMUTABLE PARALLEL SAFE` برای نرمال‌سازی
+  فارسی/عربی (صورت‌های عربی ی/ک/ا، اعراب و تطویل، ZWNJ → فاصله، ارقام فارسی/عربی →
+  ASCII، حذف نشانه‌های جهت؛ Latin به حروف کوچک). برای جست‌وجوی تمام‌متن با
+  پیکربندی `'simple'` استفاده می‌شود؛ `src/server/services/search.ts` آینه‌ی TS آن را دارد.
+- ایندکس‌های جست‌وجو (GIN روی expression): `courses_search_idx` (title||description)،
+  `lessons_search_idx` (title||content)، `blog_posts_search_idx` (WHERE published؛
+  title||excerpt||body_markdown)، `blog_profiles_search_idx` (username||display_name).
 - این جدول‌ها **مخصوص PostgreSQL/PGlite** هستند؛ درایور legacy SQLite برای ماژول وبلاگ
-  `RepositoryUnsupportedError` می‌دهد (همان الگوی admin content) — تک پیاده‌سازی مرجع.
+  و هوش یادگیری `RepositoryUnsupportedError` می‌دهد (همان الگوی admin content) — تک
+  پیاده‌سازی مرجع.
 
 تغییرات مرحله‌ی RBAC/تنظیمات (۲۰۲۶-۱۲-۲۸):
 - `site_settings`: `id` uuid (`gen_random_uuid()`) PK، `key` متن **یکتا**، `value`
@@ -180,9 +204,12 @@ npm run db:status     # گزارش اتصال/تعداد migration/تعداد د
   `0004_site_settings` (جدول `site_settings` + ایندکس یکتای `site_settings_key_idx`
   + ایندکس `audit_logs_created_at_idx`)،
   `0005_blog` (جدول‌های `blog_*` و `notifications` + ایندکس‌ها؛
-  `parent_id` خودارجاع در `blog_comments`)
+  `parent_id` خودارجاع در `blog_comments`)،
+  `0006_learning` (جدول‌های `learning_profiles`، `notification_preferences`،
+  `push_subscriptions` + FK خودارجاع `blog_comments.parent_id` + تابع
+  `normalize_search_text` + ایندکس‌های GIN جست‌وجو)
   (یکتایی `client_key` از حالت global به ترکیب `(user_id, client_key)` تغییر کرد).
-  درایور قدیمی SQLite نیز همان توالی را در `0000…0007_blog.sql` دارد (parity؛
+  درایور قدیمی SQLite نیز همان توالی را در `0000…0008_learning.sql` دارد (parity؛
   اسکریپت وبلاگ روی SQLite عمداً پشتیبانی نمی‌شود).
 - migrationهای اعمال‌شده ویرایش نمی‌شوند؛ تغییر جدید = فایل جدید در `drizzle-pg/`.
 - روی **سرور واقعی**، هم `DB_AUTO_MIGRATE` و هم `DB_AUTO_SEED` پیش‌فرض خاموش‌اند؛

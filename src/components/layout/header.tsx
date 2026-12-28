@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Menu, Search } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export function Header() {
 
   const navItems = useMemo(
     () => (isAuthenticated
-      ? [...baseNavItems, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
+      ? [...baseNavItems, { href: "/path", label: "مسیر یادگیری" }, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
       : baseNavItems),
     [isAuthenticated],
   );
@@ -60,6 +60,9 @@ export function Header() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
+          <Link href="/search" aria-label="جست‌وجو" className="icon-button">
+            <Search className="h-5 w-5" aria-hidden />
+          </Link>
           <ThemeToggle />
           {isAuthenticated ? (
             <>
@@ -78,6 +81,9 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-1 lg:hidden">
+          <Link href="/search" aria-label="جست‌وجو" className="icon-button">
+            <Search className="h-5 w-5" aria-hidden />
+          </Link>
           {isAuthenticated ? <NotificationBell /> : null}
           <ThemeToggle />
           <button

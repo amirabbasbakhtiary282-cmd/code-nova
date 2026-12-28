@@ -453,6 +453,69 @@ export const notifications = pgTable(
   ],
 );
 
+
+export const learningProfiles = pgTable("learning_profiles", {
+  // One row per account; private to the owner (no admin/staff surface reads it).
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Self-assessed familiarity picked before/without the placement check. */
+  selfLevel: text("self_level").notNull().default("unknown"), // 'unknown' | 'beginner' | 'intermediate' | 'advanced'
+  /** Suggested level from the deterministic placement check; NULL until taken. */
+  placementLevel: text("placement_level"), // 'beginner' | 'intermediate' | 'advanced'
+  /** The level the learner actually picked/confirmed — always wins. */
+  confirmedLevel: text("confirmed_level").notNull().default("beginner"), // 'beginner' | 'intermediate' | 'advanced'
+  goals: text("goals").notNull().default("[]"), // JSON: string[] (goal keys)
+  interests: text("interests").notNull().default("[]"), // JSON: string[] (topic/language keys)
+  weeklyMinutes: integer("weekly_minutes"), // NULL = not specified
+  /** Slug of the curated learning path the learner picked as primary; NULL = engine picks. */
+  activePath: text("active_path"),
+  /** Courses the learner declared "I already know this" — satisfied for prerequisites, never for XP. */
+  skippedCourseSlugs: text("skipped_course_slugs").notNull().default("[]"), // JSON: string[]
+  onboardingState: text("onboarding_state").notNull().default("pending"), // 'pending' | 'completed' | 'skipped'
+  onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true, mode: "date" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+});
+
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // 'blog' | 'social' | 'system'. 'security' is deliberately NOT storable:
+    // security notices are always delivered, on every channel, for every account.
+    category: text("category").notNull(),
+    inAppEnabled: boolean("in_app_enabled").notNull().default(true),
+    pushEnabled: boolean("push_enabled").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("notification_preferences_user_category_idx").on(t.userId, t.category)],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Web Push endpoints are bearer credentials for the push service — never expose to anyone but the owner.
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"), // <= 300 chars
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_idx").on(t.endpoint),
+    index("push_subscriptions_user_idx").on(t.userId),
+  ],
+);
+
 export type BlogProfileRow = typeof blogProfiles.$inferSelect;
 export type BlogFollowRow = typeof blogFollows.$inferSelect;
 export type BlogPostRow = typeof blogPosts.$inferSelect;
@@ -460,3 +523,6 @@ export type BlogPostLikeRow = typeof blogPostLikes.$inferSelect;
 export type BlogCommentRow = typeof blogComments.$inferSelect;
 export type BlogReportRow = typeof blogReports.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
+export type LearningProfileRow = typeof learningProfiles.$inferSelect;
+export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { BookOpenCheck, Bookmark, CheckCircle2, Flame, GraduationCap, Lock, NotebookPen, Rocket, Trophy } from "lucide-react";
+import { BookOpenCheck, Bookmark, CheckCircle2, ChevronLeft, Flame, GraduationCap, Lock, NotebookPen, Rocket, Sparkles, Trophy } from "lucide-react";
 import { BrandMark } from "@/components/layout/brand";
 import { PageIntro } from "@/components/layout/page-intro";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,21 @@ import { exerciseHrefFor, type LessonExerciseItem } from "@/content/courses";
 import { courses } from "@/content/courses/courses";
 import { useUserProgress } from "@/features/progress/hooks";
 
-export default function DashboardClient({ exercises }: { exercises: LessonExerciseItem[] }) {
+interface NextStepCard {
+  title: string;
+  pathTitle: string;
+  href: string;
+  reason: string;
+  completedLessons: number;
+  totalLessons: number;
+  percent: number;
+}
+
+export default function DashboardClient({ exercises, onboardingPrompt, nextStep }: {
+  exercises: LessonExerciseItem[];
+  onboardingPrompt: boolean;
+  nextStep: NextStepCard | null;
+}) {
   const { data: session } = useSession();
   const progress = useUserProgress();
   const stats = computeDashboardStats(progress);
@@ -48,6 +62,38 @@ export default function DashboardClient({ exercises }: { exercises: LessonExerci
           <ButtonLink href="/profile" variant="outline" size="sm">پروفایل من</ButtonLink>
         </div>
       </section>
+
+      {onboardingPrompt ? (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-foreground">پروفایل یادگیری‌ات را کامل کن</p>
+              <p className="mt-0.5 text-xs leading-6 text-muted-foreground">یک آزمون تعیین سطح و چند انتخاب کوتاه؛ کدنوا مسیر درست را پیشنهاد می‌دهد. کاملاً اختیاری است.</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <ButtonLink href="/onboarding" size="sm">شروع <ChevronLeft className="h-4 w-4" aria-hidden /></ButtonLink>
+          </div>
+        </div>
+      ) : null}
+
+      {nextStep ? (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-5">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="rounded-2xl border border-primary/25 bg-primary/10 p-2.5"><Rocket className="h-5 w-5 text-primary" aria-hidden /></span>
+            <div className="min-w-0">
+              <p className="text-[11px] text-muted-foreground">گام بعدی — «{nextStep.pathTitle}»</p>
+              <p className="mt-0.5 text-base font-extrabold text-foreground">{nextStep.title}</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">{nextStep.reason} پیشرفت: {nextStep.completedLessons}/{nextStep.totalLessons} درس.</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <ButtonLink href={nextStep.href} size="sm">ادامه دادن <ChevronLeft className="h-4 w-4" aria-hidden /></ButtonLink>
+            <Link href="/path" className="text-[11px] font-semibold text-primary hover:underline">مشاهده‌ی مسیر کامل</Link>
+          </div>
+        </div>
+      ) : null}
 
       <PageIntro
         eyebrow="وضعیت فعلی"

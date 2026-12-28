@@ -24,7 +24,8 @@ export const metadata: Metadata = {
     template: "%s | کدنوا",
   },
   description: "پلتفرم تعاملی یادگیری برنامه‌نویسی برای فارسی‌زبانان",
-  icons: { icon: "/images/code-nova-logo.png" },
+  icons: { icon: "/images/code-nova-logo.png", apple: "/images/code-nova-logo.png" },
+  manifest: "/manifest.webmanifest",
 };
 
 const themeScript = `(function(){try{var saved=localStorage.getItem('codenova:theme');var theme=saved==='light'||saved==='dark'?saved:(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme='dark';}})();`;

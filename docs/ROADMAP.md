@@ -35,8 +35,10 @@
 10. Secure code runner architecture (isolated execution) ⏳
 11. Nova AI internal intelligence engine ⏳ (Phase 2 of the development roadmap)
 12. Project ecosystem, portfolio & certificates ⏳
-13. Learning paths (incl. WordPress import) ⏳
-14. Notifications, i18n, PWA & offline ⏳
+13. Learning paths (incl. WordPress import) ✅ (curated Persian paths + deterministic engine + «این را بلدم»;
+    WordPress import still ⏳)
+14. Notifications ✅ (per-category in-app + Web Push wiring; VAPID keys required to actually deliver),
+    i18n ⏳, PWA/installability ✅ (manifest + push-only service worker), offline ⏳
 15. Performance/security hardening + release pipeline ⏳
 
 > The full, ordered implementation plan (7 stages) lives in

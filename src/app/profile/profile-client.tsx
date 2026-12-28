@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Bookmark, BookOpenCheck, Mail, NotebookPen, ShieldCheck, Trophy, UserRound } from "lucide-react";
+import { Bookmark, BookOpenCheck, Mail, Map, NotebookPen, ShieldCheck, Sparkles, Trophy, UserRound } from "lucide-react";
 import { BrandMark } from "@/components/layout/brand";
 import { PageIntro } from "@/components/layout/page-intro";
 import { Alert } from "@/components/ui/alert";
@@ -53,6 +53,10 @@ export default function ProfileClient() {
             <p className="mt-1 text-sm font-semibold text-foreground">{user.name || "ثبت نشده"}</p>
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground"><Mail className="h-4 w-4" aria-hidden /> ایمیل</p>
             <p className="mt-1 break-all text-sm text-foreground" dir="ltr">{user.email}</p>
+          </div>
+          <div className="mt-6 grid gap-2 border-t border-border pt-4">
+            <Link href="/onboarding" className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"><Sparkles className="h-4 w-4 text-primary" aria-hidden /> پروفایل یادگیری (سطح، اهداف، حذف)</Link>
+            <Link href="/path" className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"><Map className="h-4 w-4 text-primary" aria-hidden /> مسیر یادگیری من</Link>
           </div>
         </Card>
 

@@ -101,11 +101,33 @@ async function selectPostById(db: AppPgDatabase, postId: string): Promise<BlogPo
   return rows[0] ? toDetail(rows[0]) : null;
 }
 
+/**
+ * In-app delivery gate: the `security` category is always delivered (it can
+ * never be opted out); every other category is skipped when the user disabled
+ * it in notification_preferences (missing row = enabled). Satisfying the gate
+ * never blocks the transaction — a preference lookup failure defaults to
+ * delivering, which is the honest failure direction for a learning product.
+ */
+async function isInAppEnabled(db: AppPgDatabase, userId: number, category: string): Promise<boolean> {
+  if (category === "security") return true;
+  try {
+    const rows = await db
+      .select({ enabled: schema.notificationPreferences.inAppEnabled })
+      .from(schema.notificationPreferences)
+      .where(and(eq(schema.notificationPreferences.userId, userId), eq(schema.notificationPreferences.category, category)))
+      .limit(1);
+    return rows[0]?.enabled ?? true;
+  } catch {
+    return true;
+  }
+}
+
 async function notify(
   db: AppPgDatabase,
   input: { userId: number; category: string; kind: string; title: string; href?: string | null; actorId?: number | null },
 ): Promise<void> {
   if (input.userId === input.actorId) return; // never notify about your own action
+  if (!(await isInAppEnabled(db, input.userId, input.category))) return;
   await db.insert(schema.notifications).values({
     userId: input.userId,
     category: input.category,
@@ -116,6 +138,14 @@ async function notify(
     title: input.title.slice(0, 200),
     href: input.href?.slice(0, 300) ?? null,
   });
+  // Best-effort web push, unordered relative to this transaction and a no-op
+  // without VAPID keys (see src/lib/push.ts). Never awaited, never throws.
+  try {
+    const { dispatchPushToUser } = await import("@/lib/push");
+    void dispatchPushToUser(input.userId, { title: input.title.slice(0, 120), href: input.href ?? "/notifications", category: input.category });
+  } catch {
+    /* push is infrastructure, never a failure mode of the action itself */
+  }
 }
 
 export function createPgBlogRepository(): BlogRepository {
