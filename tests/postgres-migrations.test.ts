@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 
 describe("postgres schema", () => {
-  it("creates all 25 tables from the repository model", async () => {
+  it("creates all 28 tables from the repository model", async () => {
     const rows = await query<{ table_name: string }>(sql`
       select table_name from information_schema.tables
       where table_schema = 'public'
@@ -35,6 +35,7 @@ describe("postgres schema", () => {
       "blog_posts",
       "blog_profiles",
       "blog_reports",
+      "certificates",
       "content_revisions",
       "courses",
       "enrollments",
@@ -46,6 +47,8 @@ describe("postgres schema", () => {
       "lessons",
       "notification_preferences",
       "notifications",
+      "project_milestones",
+      "projects",
       "push_subscriptions",
       "quiz_attempts",
       "site_settings",
@@ -78,6 +81,12 @@ describe("postgres schema", () => {
       "notification_preferences_user_category_idx",
       "push_subscriptions_endpoint_idx",
       "push_subscriptions_user_idx",
+      "certificates_code_unique",
+      "certificates_user_course_idx",
+      "certificates_user_idx",
+      "project_milestones_project_idx",
+      "projects_user_created_idx",
+      "projects_public_idx",
       "courses_search_idx",
       "lessons_search_idx",
       "blog_posts_search_idx",

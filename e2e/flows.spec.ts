@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { waitForFormHydration } from "./support/hydration";
 
@@ -7,8 +8,10 @@ import { waitForFormHydration } from "./support/hydration";
  * a hosted/production database.
  */
 
-const uniqueEmail = () =>
-  `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.invalid`;
+// randomUUID (not Date.now()+Math.random): the same test runs in three
+// browser projects at the same millisecond, and a collision would surface
+// as a bogus "email already exists" failure instead of a fresh registration.
+const uniqueEmail = () => `e2e-${randomUUID()}@example.invalid`;
 
 test("homepage navigation and course search", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -104,13 +107,24 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await editor.waitFor({ state: "attached", timeout: 30_000 });
 
   await page.getByRole("button", { name: "JavaScript" }).click();
-  // Mode switch remounts the workspace/editor; give Monaco a moment to
-  // finish mounting the new editor before clicking into it.
-  await expect(page.locator(".monaco-editor").first()).toBeVisible();
-  await page.waitForTimeout(1_000);
+  // Mode switch remounts the workspace: htmlcss renders TWO editors (HTML +
+  // CSS), javascript mode renders exactly ONE. Prove the remount finished
+  // (a bare textarea-attached wait can still observe the pre-switch editor)
+  // and that the new editor has rendered its model before clicking into it —
+  // typing into a still-mounting Monaco intermittently lost the keystrokes,
+  // so Run executed the template and printed nothing.
+  await expect(page.locator(".monaco-editor")).toHaveCount(1, { timeout: 30_000 });
+  // view-lines only exists once the new editor instance has rendered its
+  // model — the reliable "editor is ready for input" signal.
+  await page.locator(".monaco-editor .view-lines").first().waitFor({ state: "visible", timeout: 30_000 });
   await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("console.log('PLAYWRIGHT_LAB_OK')");
+  // The editor model must actually contain the typed line before Run reads
+  // the buffers — this fails at the typing step instead of at the console.
+  await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("PLAYWRIGHT_LAB_OK", {
+    timeout: 15_000,
+  });
 
   // Console output renders in <p> elements; scoping to <p> avoids matching
   // the same string inside the editor text itself.
@@ -118,15 +132,30 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await page.getByRole("button", { name: "اجرای فوری" }).click();
   await expect(consoleLine.first()).toBeVisible({ timeout: 15_000 });
 
-  // Draft autosave (debounced) should survive a reload and re-run.
-  await page.waitForTimeout(1_000);
+  // Draft autosave is debounced (500ms in lab-client). Wait until the draft
+  // is actually persisted in localStorage — under CI load a fixed 1s sleep
+  // could elapse before the debounce fired, losing the draft on reload.
+  await page.waitForFunction(
+    (marker) => {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (key?.startsWith("codenova:lab:") && (window.localStorage.getItem(key) ?? "").includes(marker)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    "PLAYWRIGHT_LAB_OK",
+    { timeout: 20_000 },
+  );
   await page.reload();
   await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   // After reload the workspace remounts in the default free mode; switch
   // back to JavaScript so the persisted JS draft is the active buffer.
   await page.getByRole("button", { name: "JavaScript" }).click();
-  await expect(page.locator(".monaco-editor").first()).toBeVisible();
-  await page.waitForTimeout(1_000);
+  // Same remount proof as above: exactly one editor ⇒ javascript mode active.
+  await expect(page.locator(".monaco-editor")).toHaveCount(1, { timeout: 30_000 });
+  await page.locator(".monaco-editor textarea").first().waitFor({ state: "attached", timeout: 30_000 });
   await page.getByRole("button", { name: "اجرای فوری" }).click();
   await expect(consoleLine.first()).toBeVisible({ timeout: 15_000 });
 });

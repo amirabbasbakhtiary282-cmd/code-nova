@@ -7,6 +7,7 @@ import { MotionConfig } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ProgressSync } from "@/features/progress/progress-sync";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 
 /**
  * Server actions sign in during a client-side navigation, so the provider's
@@ -48,6 +49,7 @@ function AuthRedirectScrollReset() {
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
+      <ServiceWorkerRegister />
       <SessionRefresher />
       <AuthRedirectScrollReset />
       {/* "user" = honor prefers-reduced-motion across all Framer Motion

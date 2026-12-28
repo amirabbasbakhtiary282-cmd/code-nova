@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handlers } from "@/auth";
-import { checkRateLimit, clientIpFromHeaders, LOGIN_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit, clientIpFromHeaders, loginRateLimit } from "@/lib/rate-limit";
 
 export const { GET } = handlers;
 
@@ -14,10 +14,11 @@ export const { GET } = handlers;
 export async function POST(request: NextRequest) {
   const { pathname } = new URL(request.url);
   if (pathname.includes("/callback/credentials")) {
+    const loginLimit = loginRateLimit();
     const rate = checkRateLimit(
       `login:${clientIpFromHeaders(request.headers)}`,
-      LOGIN_LIMIT.limit,
-      LOGIN_LIMIT.windowMs,
+      loginLimit.limit,
+      loginLimit.windowMs,
     );
     if (!rate.ok) {
       return NextResponse.json(

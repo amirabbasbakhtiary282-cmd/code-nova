@@ -12,6 +12,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { PersonalPanel } from "@/components/learning/personal-panel";
+import { NovaPanel } from "@/components/nova/nova-panel";
 import { QuizPanel } from "@/components/learning/quiz-panel";
 import { exercisesOf, exerciseHrefFor, exerciseSlugFor, isBrowserRunnerLanguage } from "@/content/courses";
 import { useCourseProgress, useLessonProgress, useLessonStarted } from "@/features/progress/hooks";
@@ -182,6 +183,7 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
 
       {quizQuestions.length > 0 ? <QuizPanel quizType="lesson" courseSlug={courseSlug} lessonSlug={lesson.slug} questions={quizQuestions} /> : null}
       <PersonalPanel courseSlug={courseSlug} lessonSlug={lesson.slug} />
+      <NovaPanel courseSlug={courseSlug} lessonSlug={lesson.slug} />
 
       {lesson.stuckHints && lesson.stuckHints.length > 0 ? (
         <Card className="mt-8 border-warning/25 bg-warning/5">

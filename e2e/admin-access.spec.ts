@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { waitForFormHydration } from "./support/hydration";
 
@@ -10,8 +11,8 @@ import { waitForFormHydration } from "./support/hydration";
  * role-change endpoint (which is intentionally forbidden).
  */
 
-const uniqueEmail = () =>
-  `admin-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.invalid`;
+// randomUUID: see flows.spec.ts — parallel browser projects share Date.now().
+const uniqueEmail = () => `admin-e2e-${randomUUID()}@example.invalid`;
 
 test("guest hitting /admin directly is redirected to login with a safe callback", async ({ page }) => {
   await page.goto("/admin");

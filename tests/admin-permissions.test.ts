@@ -84,12 +84,13 @@ describe("permissionsForRoles / can", () => {
         "admin:blog:view",
         "admin:blog:manage",
         "admin:blog:review",
+        "admin:feedback:view",
       ],
       writer: ["admin:access", "admin:blog:view", "admin:blog:manage"],
       reviewer: ["admin:access", "admin:blog:view", "admin:blog:review"],
       instructor: ["admin:access", "admin:courses:view", "admin:content:view"],
       moderator: ["admin:access", "admin:blog:view", "admin:blog:moderate"],
-      analyst: ["admin:access", "admin:stats:view", "admin:reports:view"],
+      analyst: ["admin:access", "admin:stats:view", "admin:reports:view", "admin:feedback:view"],
     };
     for (const [role, permissions] of Object.entries(expected)) {
       expect([...permissionsForRoles([role])].sort()).toEqual([...permissions].sort());
@@ -101,6 +102,13 @@ describe("permissionsForRoles / can", () => {
       expect(can([role], "admin:settings:view")).toBe(false);
       expect(can([role], "admin:roles:manage")).toBe(false);
     }
+    // Feedback AI triage: analyst/content_manager/admin only (deny-by-default).
+    expect(can(["analyst"], "admin:feedback:view")).toBe(true);
+    expect(can(["content_manager"], "admin:feedback:view")).toBe(true);
+    expect(can(["admin"], "admin:feedback:view")).toBe(true);
+    expect(can(["learner"], "admin:feedback:view")).toBe(false);
+    expect(can(["writer"], "admin:feedback:view")).toBe(false);
+    expect(can(["moderator"], "admin:feedback:view")).toBe(false);
     // Writer cannot publish; reviewer cannot edit; moderator cannot publish.
     expect(can(["writer"], "admin:blog:review")).toBe(false);
     expect(can(["reviewer"], "admin:blog:manage")).toBe(false);

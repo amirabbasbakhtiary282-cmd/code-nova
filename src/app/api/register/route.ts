@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { registerUser, RegistrationError } from "@/server/services/auth-service";
-import { checkRateLimit, clientIpFromHeaders, REGISTER_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit, clientIpFromHeaders, registerRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +8,11 @@ export async function POST(request: Request) {
   // Abuse guard before any parsing/hashing work. Shares its bucket with the
   // register server action, so neither entry point can be used to bypass the
   // other. Per-instance memory limiter — see src/lib/rate-limit.ts.
+  const registerLimit = registerRateLimit();
   const rate = checkRateLimit(
     `register:${clientIpFromHeaders(request.headers)}`,
-    REGISTER_LIMIT.limit,
-    REGISTER_LIMIT.windowMs,
+    registerLimit.limit,
+    registerLimit.windowMs,
   );
   if (!rate.ok) {
     return NextResponse.json(

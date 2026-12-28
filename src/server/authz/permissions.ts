@@ -19,7 +19,7 @@
 //     reviewer        → blog review/publish queue only
 //     instructor      → read-only courses + content
 //     moderator       → blog report moderation only
-//     analyst         → aggregate stats + reports only
+//     analyst         → aggregate stats + reports + feedback triage only
 //   The panel gate (`admin:access`) is required for every entry below;
 //   nothing else opens the /admin subtree.
 //
@@ -83,6 +83,7 @@ export type AdminPermission =
   | "admin:blog:review"
   | "admin:blog:moderate"
   | "admin:reports:view"
+  | "admin:feedback:view"
   | "admin:security:view"
   | "admin:settings:view"
   | "admin:settings:manage"
@@ -110,6 +111,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   "admin:reports:view",
   "admin:security:view",
   "admin:settings:view",
+  "admin:feedback:view",
 ];
 
 /** `super_admin` — ADMIN_PERMISSIONS plus settings/roles mutation. */
@@ -128,6 +130,7 @@ const CONTENT_MANAGER_PERMISSIONS: readonly AdminPermission[] = [
   "admin:blog:view",
   "admin:blog:manage",
   "admin:blog:review",
+  "admin:feedback:view",
 ];
 
 /** Writes posts; cannot publish them (publishing needs blog:review). Own posts only — enforced in the service. */
@@ -158,11 +161,12 @@ const MODERATOR_PERMISSIONS: readonly AdminPermission[] = [
   "admin:blog:moderate",
 ];
 
-/** Aggregated analytics only — no user-level data. */
+/** Aggregated analytics + feedback triage only — no user-level data. */
 const ANALYST_PERMISSIONS: readonly AdminPermission[] = [
   "admin:access",
   "admin:stats:view",
   "admin:reports:view",
+  "admin:feedback:view",
 ];
 
 /**

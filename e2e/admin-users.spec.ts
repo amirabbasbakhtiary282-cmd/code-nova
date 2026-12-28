@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from "./support/e2e-admin";
 import { waitForFormHydration } from "./support/hydration";
@@ -8,7 +9,8 @@ import { waitForFormHydration } from "./support/hydration";
 const PASSWORD = "e2e-learner-password";
 
 function uniqueEmail(label: string) {
-  return `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
+  // randomUUID: see flows.spec.ts — parallel browser projects share Date.now().
+  return `${label}-${randomUUID()}@example.test`;
 }
 
 /** Registers a learner in its own context (which ends signed in as that learner). */
@@ -99,7 +101,19 @@ test.describe("administrator", () => {
       await admin.page.goto("/admin/users?q=%25");
       await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
 
+      // Filtering is read-only and distinct from granting: "super_admin" is a
+      // KNOWN role (offered in the filter dropdown and accepted by
+      // parseAdminUserListQuery), even though it is never ASSIGNABLE from the
+      // panel (see ASSIGNABLE_ROLES). The seeded E2E admin holds only the
+      // "admin" role, so the valid super_admin filter yields the empty state.
       await admin.page.goto("/admin/users?role=super_admin");
+      await expect(admin.page.getByLabel("نقش", { exact: true })).toHaveValue("super_admin");
+      await expect(admin.page.getByText("نقش انتخاب‌شده معتبر نیست.")).toHaveCount(0);
+      await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
+
+      // A genuinely unknown role is rejected server-side and never widened
+      // into "all roles".
+      await admin.page.goto("/admin/users?role=administrator");
       await expect(admin.page.getByText("نقش انتخاب‌شده معتبر نیست.")).toBeVisible();
     } finally {
       await mentor.context.close();

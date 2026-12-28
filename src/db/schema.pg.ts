@@ -516,6 +516,71 @@ export const pushSubscriptions = pgTable(
   ],
 );
 
+/* ---------- Projects, portfolio & certificates (Phase D) ---------- */
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    /** JSON: string[] of technology labels, e.g. ["React","PostgreSQL"]. */
+    technologies: text("technologies").notNull().default("[]"),
+    /** 'draft' | 'in_progress' | 'completed' */
+    status: text("status").notNull().default("draft"),
+    /** Optional link to a learning course this project belongs to. */
+    courseSlug: text("course_slug"),
+    /** Optional public repository/demo URL (https, validated in the service). */
+    repoUrl: text("repo_url"),
+    /** 'private' (owner only) | 'public' (portfolio-visible). Default private. */
+    visibility: text("visibility").notNull().default("private"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("projects_user_created_idx").on(t.userId, t.createdAt),
+    index("projects_public_idx").on(t.visibility, t.updatedAt),
+  ],
+);
+
+export const projectMilestones = pgTable(
+  "project_milestones",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    done: boolean("done").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("project_milestones_project_idx").on(t.projectId, t.sortOrder)],
+);
+
+export const certificates = pgTable(
+  "certificates",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseSlug: text("course_slug").notNull(),
+    /** Unique, unguessable-per-course public verification code. */
+    code: text("code").notNull().unique(),
+    /** NULL while valid; a timestamp marks revocation by staff. */
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("certificates_user_course_idx").on(t.userId, t.courseSlug),
+    index("certificates_user_idx").on(t.userId),
+  ],
+);
+
 export type BlogProfileRow = typeof blogProfiles.$inferSelect;
 export type BlogFollowRow = typeof blogFollows.$inferSelect;
 export type BlogPostRow = typeof blogPosts.$inferSelect;
@@ -526,3 +591,6 @@ export type NotificationRow = typeof notifications.$inferSelect;
 export type LearningProfileRow = typeof learningProfiles.$inferSelect;
 export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type ProjectRow = typeof projects.$inferSelect;
+export type ProjectMilestoneRow = typeof projectMilestones.$inferSelect;
+export type CertificateRow = typeof certificates.$inferSelect;

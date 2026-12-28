@@ -18,6 +18,7 @@ const baseNavItems = [
   { href: "/lab", label: "آزمایشگاه" },
   { href: "/exercises", label: "تمرین‌ها" },
   { href: "/blog", label: "وبلاگ" },
+  { href: "/portfolio", label: "Portfolio" },
 ];
 
 export function Header() {
@@ -29,7 +30,7 @@ export function Header() {
 
   const navItems = useMemo(
     () => (isAuthenticated
-      ? [...baseNavItems, { href: "/path", label: "مسیر یادگیری" }, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
+      ? [...baseNavItems, { href: "/path", label: "مسیر یادگیری" }, { href: "/projects", label: "پروژه‌ها" }, { href: "/certificates", label: "گواهی‌نامه‌ها" }, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
       : baseNavItems),
     [isAuthenticated],
   );
