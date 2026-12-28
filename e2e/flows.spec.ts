@@ -109,17 +109,15 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   await page.getByRole("button", { name: "JavaScript" }).click();
   // Mode switch remounts the workspace: htmlcss renders TWO editors (HTML +
   // CSS), javascript mode renders exactly ONE. Prove the remount finished
-  // (a bare textarea-attached wait can still observe the pre-switch editor),
-  // then focus the editor's textarea directly and prove Monaco holds focus
-  // before typing — clicking the container during mount intermittently lost
-  // the keystrokes, so Run executed the template and printed nothing.
+  // (a bare textarea-attached wait can still observe the pre-switch editor)
+  // and that the new editor has rendered its model before clicking into it —
+  // typing into a still-mounting Monaco intermittently lost the keystrokes,
+  // so Run executed the template and printed nothing.
   await expect(page.locator(".monaco-editor")).toHaveCount(1, { timeout: 30_000 });
-  const textarea = page.locator(".monaco-editor textarea").first();
-  await textarea.waitFor({ state: "attached", timeout: 30_000 });
-  await textarea.focus();
-  await page.waitForFunction(() => document.activeElement?.classList.contains("inputarea") ?? false, undefined, {
-    timeout: 15_000,
-  });
+  // view-lines only exists once the new editor instance has rendered its
+  // model — the reliable "editor is ready for input" signal.
+  await page.locator(".monaco-editor .view-lines").first().waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("console.log('PLAYWRIGHT_LAB_OK')");
   // The editor model must actually contain the typed line before Run reads
