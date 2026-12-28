@@ -17,7 +17,7 @@ export function ProgressSync() {
     if (!userId) return;
     let cancelled = false;
 
-    (async () => {
+    const runSync = async () => {
       try {
         // The v1 unscoped key is the guest store and may contain history from
         // before this account existed. Copy it first, then clear it only after
@@ -61,10 +61,23 @@ export function ProgressSync() {
       } catch (error) {
         console.warn("[progress-sync] sync failed (local progress is kept):", error);
       }
-    })();
+    };
+
+    void runSync();
+    // Offline progress lives in the local store; when connectivity returns,
+    // push it again so nothing studied offline is lost.
+    const onOnline = () => {
+      void runSync();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", onOnline);
+    }
 
     return () => {
       cancelled = true;
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", onOnline);
+      }
     };
   }, [userId]);
 

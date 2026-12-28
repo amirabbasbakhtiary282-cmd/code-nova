@@ -1,6 +1,160 @@
-// CodeNova service worker — push notifications only.
-// No fetch handler and no caching on purpose: lesson pages must never be
-// served stale, and notification delivery must not hinge on cache state.
+// CodeNova service worker — Web Push + conservative offline support.
+//
+// Hard privacy rules (never cache, never serve from cache):
+//   - any /api/* request (auth, progress sync, Nova AI quota data, …)
+//   - account/admin surfaces: /admin, /dashboard, /profile, /notifications,
+//     /onboarding, /login, /register, /blog/new, /blog/edit, /blog/me,
+//     /projects (owner data), /certificates (owner list; verify stays public)
+// Public pages (home, courses, lessons, public blog, portfolio, certificate
+// verification) are network-first and cached as last-resort offline copies,
+// bounded to MAX_PAGE_ENTRIES. Static build assets are cache-first.
+// Push handlers are unchanged from v1.
+
+const CACHE_VERSION = "codenova-v2";
+const MAX_PAGE_ENTRIES = 80;
+const PRECACHE_URLS = ["/offline"];
+
+const PRIVATE_PREFIXES = [
+  "/api/",
+  "/admin",
+  "/dashboard",
+  "/profile",
+  "/notifications",
+  "/onboarding",
+  "/login",
+  "/register",
+  "/blog/new",
+  "/blog/edit",
+  "/blog/me",
+  "/projects",
+  "/certificates",
+];
+
+function isPrivatePath(pathname) {
+  if (pathname === "/certificates/verify" || pathname.startsWith("/certificates/verify/")) return false;
+  return PRIVATE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+}
+
+function isCacheablePage(pathname) {
+  if (isPrivatePath(pathname)) return false;
+  return (
+    pathname === "/" ||
+    pathname === "/offline" ||
+    pathname === "/courses" ||
+    pathname.startsWith("/courses/") ||
+    pathname.startsWith("/learn/") ||
+    pathname === "/blog" ||
+    pathname.startsWith("/blog/") ||
+    pathname === "/exercises" ||
+    pathname === "/lab" ||
+    pathname === "/path" ||
+    pathname === "/portfolio" ||
+    pathname.startsWith("/certificates/verify/") ||
+    pathname === "/search"
+  );
+}
+
+function isStaticAsset(pathname) {
+  return (
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/images/") ||
+    pathname.startsWith("/fonts/") ||
+    /\.(?:css|js|woff2?|ttf|png|jpg|jpeg|svg|webp|ico|webmanifest)$/.test(pathname)
+  );
+}
+
+async function trimCache(cache) {
+  const keys = await cache.keys();
+  const pageKeys = keys.filter((key) => {
+    try {
+      return !isStaticAsset(new URL(key.url).pathname);
+    } catch {
+      return false;
+    }
+  });
+  let excess = pageKeys.length - MAX_PAGE_ENTRIES;
+  for (const key of pageKeys) {
+    if (excess <= 0) break;
+    await cache.delete(key);
+    excess -= 1;
+  }
+}
+
+async function handleNavigate(event) {
+  const cache = await caches.open(CACHE_VERSION);
+  try {
+    const response = await fetch(event.request);
+    if (response && response.ok && isCacheablePage(new URL(event.request.url).pathname)) {
+      await cache.put(event.request, response.clone());
+      void trimCache(cache);
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+    const offline = await cache.match("/offline");
+    if (offline) return offline;
+    return Response.redirect("/offline", 302);
+  }
+}
+
+async function handleStatic(event) {
+  const cache = await caches.open(CACHE_VERSION);
+  const cached = await cache.match(event.request);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  if (response && response.ok) {
+    await cache.put(event.request, response.clone());
+  }
+  return response;
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE_VERSION);
+      await Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)));
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)),
+      );
+      await self.clients.claim();
+    })(),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (!request || request.method !== "GET") return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+  if (isPrivatePath(url.pathname)) return; // network only, never cached
+
+  const isNavigate = request.mode === "navigate" || (request.headers && request.headers.get("accept") || "").includes("text/html");
+  if (isNavigate) {
+    event.respondWith(handleNavigate(event));
+    return;
+  }
+  if (isStaticAsset(url.pathname)) {
+    event.respondWith(handleStatic(event));
+  }
+  // Everything else: default network handling (no respondWith).
+});
+
 self.addEventListener("push", (event) => {
   let payload = { title: "کدنوا", href: "/notifications" };
   try {
