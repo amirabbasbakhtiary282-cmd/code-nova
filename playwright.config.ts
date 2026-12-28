@@ -47,6 +47,14 @@ export default defineConfig({
           E2E_ADMIN_EMAIL,
           E2E_ADMIN_PASSWORD,
           AUTH_SECRET: "playwright-disposable-not-a-real-secret",
+          // The suite registers/signs in dozens of disposable accounts from
+          // 127.0.0.1 across three browser projects; the production per-IP
+          // auth budgets (10 registrations / 30 sign-ins per minute, shared
+          // loopback bucket) would intermittently 429 the harness itself.
+          // Raised ONLY for this disposable loopback server — production
+          // defaults are unchanged (see src/lib/rate-limit.ts).
+          AUTH_REGISTER_LIMIT_PER_MINUTE: "1000",
+          AUTH_LOGIN_LIMIT_PER_MINUTE: "1000",
           AUTH_URL: "http://127.0.0.1:3100",
           NEXTAUTH_URL: "http://127.0.0.1:3100",
         },

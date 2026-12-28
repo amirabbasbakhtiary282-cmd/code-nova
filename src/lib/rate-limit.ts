@@ -76,6 +76,35 @@ export function clientIpFromHeaders(headers: Headers): string {
 export const REGISTER_LIMIT = { limit: 10, windowMs: 60_000 } as const;
 /** Credential sign-in attempts allowed per IP per minute. */
 export const LOGIN_LIMIT = { limit: 30, windowMs: 60_000 } as const;
+
+/**
+ * Auth limits with OPTIONAL env overrides, read per call.
+ *
+ * Defaults are the production values above and never change implicitly:
+ * an unset/invalid env var falls back to the default, and values are
+ * clamped to [1, 100000]. The override exists for isolated environments
+ * that legitimately generate many auth attempts from one address — the
+ * disposable Playwright E2E server (dozens of registrations/sign-ins from
+ * 127.0.0.1 per minute across three browser projects) — NOT as a production
+ * tuning knob to weaken abuse protection. In production, leave both unset.
+ */
+function envLimitPerMinute(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
+  return Math.min(parsed, 100_000);
+}
+
+/** Effective registration limit (env `AUTH_REGISTER_LIMIT_PER_MINUTE`, default 10/min). */
+export function registerRateLimit(): { limit: number; windowMs: number } {
+  return { limit: envLimitPerMinute("AUTH_REGISTER_LIMIT_PER_MINUTE", REGISTER_LIMIT.limit), windowMs: REGISTER_LIMIT.windowMs };
+}
+
+/** Effective sign-in limit (env `AUTH_LOGIN_LIMIT_PER_MINUTE`, default 30/min). */
+export function loginRateLimit(): { limit: number; windowMs: number } {
+  return { limit: envLimitPerMinute("AUTH_LOGIN_LIMIT_PER_MINUTE", LOGIN_LIMIT.limit), windowMs: LOGIN_LIMIT.windowMs };
+}
 /** Social writes (like/follow/comment/report) per user per minute. */
 export const BLOG_ACTION_LIMIT = { limit: 30, windowMs: 60_000 } as const;
 /** Post creation per user per hour. */

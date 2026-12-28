@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { waitForFormHydration } from "./support/hydration";
 
@@ -7,8 +8,10 @@ import { waitForFormHydration } from "./support/hydration";
  * a hosted/production database.
  */
 
-const uniqueEmail = () =>
-  `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.invalid`;
+// randomUUID (not Date.now()+Math.random): the same test runs in three
+// browser projects at the same millisecond, and a collision would surface
+// as a bogus "email already exists" failure instead of a fresh registration.
+const uniqueEmail = () => `e2e-${randomUUID()}@example.invalid`;
 
 test("homepage navigation and course search", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

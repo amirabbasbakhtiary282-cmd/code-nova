@@ -5,13 +5,13 @@ import { headers } from "next/headers";
 import { signIn } from "@/auth";
 import { registerUser, RegistrationError } from "@/server/services/auth-service";
 import { safeCallbackPath } from "@/lib/redirects";
-import { checkRateLimit, clientIpFromHeaders, LOGIN_LIMIT, REGISTER_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit, clientIpFromHeaders, loginRateLimit, registerRateLimit } from "@/lib/rate-limit";
 
 const RATE_LIMITED_MESSAGE = "تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کن.";
 
 /** Shares buckets with the REST entry points (see src/lib/rate-limit.ts). */
 async function rateLimited(kind: "register" | "login"): Promise<boolean> {
-  const { limit, windowMs } = kind === "register" ? REGISTER_LIMIT : LOGIN_LIMIT;
+  const { limit, windowMs } = kind === "register" ? registerRateLimit() : loginRateLimit();
   const ip = clientIpFromHeaders(await headers());
   return !checkRateLimit(`${kind}:${ip}`, limit, windowMs).ok;
 }
