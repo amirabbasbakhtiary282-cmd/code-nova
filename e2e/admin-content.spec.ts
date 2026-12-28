@@ -20,8 +20,8 @@ async function signIn(page: Page, email: string, password: string, callbackUrl: 
 async function adminContext(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await signIn(page, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, "/admin/content");
-  await expect(page).toHaveURL(/\/admin\/content/, { timeout: 20_000 });
+  await signIn(page, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, "/admin/content/lessons");
+  await expect(page).toHaveURL(/\/admin\/content\/lessons/, { timeout: 20_000 });
   return { context, page };
 }
 
@@ -79,6 +79,7 @@ test.describe("admin content studio", () => {
     const admin = await adminContext(browser);
     try {
       // Hub renders real totals (82 lessons / 164 exercises at seed time).
+      await admin.page.goto("/admin/content");
       await expect(admin.page.getByRole("heading", { name: "محتوای آموزشی" })).toBeVisible();
 
       await admin.page.goto("/admin/content/lessons?q=what-is-html");
