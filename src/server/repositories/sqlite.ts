@@ -24,6 +24,7 @@ import type {
 import type {
   AdminOverviewStats,
   AdminRepository,
+  AdminUserRepository,
   AppRepositories,
   AuditRepository,
   MergedQuizAttemptDTO,
@@ -38,7 +39,7 @@ import type {
   UserRepository,
 } from "./types";
 
-import { RepositoryNotFoundError } from "./errors";
+import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
 
 export { RepositoryNotFoundError, isRepositoryNotFoundError } from "./errors";
 
@@ -72,6 +73,23 @@ const usersRepo: UserRepository = {
   async findById(id) {
     const row = getDb().select().from(schema.users).where(eq(schema.users.id, id)).get();
     return row ? toUserRecord(row) : null;
+  },
+};
+
+/**
+ * This driver is kept only for rollback/import, so admin user management is not
+ * offered here. Failing loudly keeps the panel honest instead of silently
+ * pretending a change was applied.
+ */
+const adminUsersRepo: AdminUserRepository = {
+  async listUsers() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+  async getUser() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
+  },
+  async grantOrRevokeRole() {
+    throw new RepositoryUnsupportedError("admin user management requires DB_DRIVER=postgres or pglite");
   },
 };
 
@@ -747,5 +765,14 @@ const adminRepo: AdminRepository = {
 };
 
 export function createSqliteRepositories(): AppRepositories {
-  return { users: usersRepo, progress: progressRepo, quiz: quizRepo, personal: personalRepo, audit: auditRepo, roles: rolesRepo, admin: adminRepo };
+  return {
+    users: usersRepo,
+    progress: progressRepo,
+    quiz: quizRepo,
+    personal: personalRepo,
+    audit: auditRepo,
+    roles: rolesRepo,
+    admin: adminRepo,
+    adminUsers: adminUsersRepo,
+  };
 }

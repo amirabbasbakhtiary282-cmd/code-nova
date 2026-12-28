@@ -14,7 +14,12 @@ import { createSqliteRepositories } from "./sqlite";
 import type { AppRepositories } from "./types";
 
 export * from "./types";
-export { isRepositoryNotFoundError, isUniqueViolationError, RepositoryNotFoundError } from "./errors";
+export {
+  isRepositoryNotFoundError,
+  isUniqueViolationError,
+  RepositoryNotFoundError,
+  RepositoryUnsupportedError,
+} from "./errors";
 
 const globalForRepos = globalThis as typeof globalThis & {
   __codenovaRepos?: AppRepositories;

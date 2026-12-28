@@ -11,6 +11,14 @@ export class RepositoryNotFoundError extends Error {
   }
 }
 
+/** The active driver does not implement this capability (e.g. legacy SQLite). */
+export class RepositoryUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RepositoryUnsupportedError";
+  }
+}
+
 /** Bundlers may duplicate this class across Next.js route chunks. */
 export function isRepositoryNotFoundError(error: unknown): error is RepositoryNotFoundError {
   return error instanceof Error && error.name === "RepositoryNotFoundError";

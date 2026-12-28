@@ -47,6 +47,7 @@ export type AdminPermission =
   | "admin:access"
   | "admin:stats:view"
   | "admin:users:view"
+  | "admin:users:manage"
   | "admin:courses:view"
   | "admin:content:view"
   | "admin:blog:view"
@@ -58,6 +59,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   "admin:access",
   "admin:stats:view",
   "admin:users:view",
+  "admin:users:manage",
   "admin:courses:view",
   "admin:content:view",
   "admin:blog:view",

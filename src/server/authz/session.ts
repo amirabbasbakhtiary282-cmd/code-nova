@@ -14,7 +14,7 @@
 // tests/admin-access.test.ts).
 import { auth } from "@/auth";
 import { getRepositories } from "@/server/repositories";
-import { isAdmin } from "./permissions";
+import { can, isAdmin, type AdminPermission } from "./permissions";
 
 export class UnauthenticatedError extends Error {
   constructor() {
@@ -24,9 +24,12 @@ export class UnauthenticatedError extends Error {
 }
 
 export class ForbiddenError extends Error {
-  constructor() {
+  /** Set when the caller is signed in, so the attempt can be audited. */
+  readonly userId: number | null;
+  constructor(userId: number | null = null) {
     super("forbidden");
     this.name = "ForbiddenError";
+    this.userId = userId;
   }
 }
 
@@ -75,6 +78,20 @@ export async function getAdminAccess(): Promise<AdminAccess> {
 export async function requireAdminAccess(): Promise<Extract<AdminAccess, { status: "authorized" }>> {
   const access = await getAdminAccess();
   if (access.status === "unauthenticated") throw new UnauthenticatedError();
-  if (access.status === "forbidden") throw new ForbiddenError();
+  if (access.status === "forbidden") throw new ForbiddenError(access.userId);
+  return access;
+}
+
+/** Narrowed access object returned only after a successful admin check. */
+export type AuthorizedAdmin = Extract<AdminAccess, { status: "authorized" }>;
+
+/**
+ * Admin check plus a fine-grained permission. The role comes from the
+ * database (via getAdminAccess), never from the caller. Use this in server
+ * actions and services; the permission argument is the code's own constant.
+ */
+export async function requireAdminPermission(permission: AdminPermission): Promise<AuthorizedAdmin> {
+  const access = await requireAdminAccess();
+  if (!can(access.roles, permission)) throw new ForbiddenError(access.userId);
   return access;
 }
