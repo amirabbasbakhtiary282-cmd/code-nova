@@ -21,7 +21,7 @@ async function registerLearner(browser: Browser, label: string) {
   await page.goto("/register");
   await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill(`زبان‌آموز ${label}`);
-  await page.getByLabel("نام کاربری یا ایمیل", { exact: true }).fill(email);
+  await page.getByLabel("ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "ساخت حساب و ورود" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });

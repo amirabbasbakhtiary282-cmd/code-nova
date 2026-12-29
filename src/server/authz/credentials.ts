@@ -17,12 +17,6 @@ export interface AuthenticatedAccount {
   id: number;
   name: string;
   email: string;
-  /**
-   * True only for the env-provisioned Super Admin before its first password
-   * change. Carried into the JWT by the provider so the edge proxy can force
-   * /change-password; authorization decisions always re-read the database.
-   */
-  mustChangePassword: boolean;
 }
 
 /**
@@ -80,10 +74,5 @@ export async function authenticateCredentials(
   if (!passwordOk) return null;
   if (user.disabledAt) return null;
 
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    mustChangePassword: user.mustChangePassword ?? false,
-  };
+  return { id: user.id, name: user.name, email: user.email };
 }

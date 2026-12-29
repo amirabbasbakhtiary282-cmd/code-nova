@@ -61,14 +61,7 @@ async function requestAuthConfig(request?: Request) {
           // Wrong password and unknown identifier both yield null.
           const account = await authenticateCredentials(identifier, password);
           if (!account) return null;
-          return {
-            id: String(account.id),
-            name: account.name,
-            email: account.email,
-            // Read once by the JWT callback into token.mustChangePassword so
-            // the edge proxy can force the first-login password change.
-            mustChangePassword: account.mustChangePassword,
-          };
+          return { id: String(account.id), name: account.name, email: account.email };
         },
       }),
     ],

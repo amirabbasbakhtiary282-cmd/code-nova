@@ -14,13 +14,11 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") ?? "/dashboard";
   const registered = searchParams.get("registered") === "1";
-  const passwordChanged = searchParams.get("passwordChanged") === "1";
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(loginAction, {});
 
   return (
     <>
       {registered ? <Alert variant="success" className="mb-4">ثبت‌نام موفق بود — حالا وارد شو.</Alert> : null}
-      {passwordChanged ? <Alert variant="success" className="mb-4">رمز عبور تغییر کرد — با رمز جدید وارد شو.</Alert> : null}
       {state.error ? <Alert variant="error" className="mb-4">{state.error}</Alert> : null}
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />

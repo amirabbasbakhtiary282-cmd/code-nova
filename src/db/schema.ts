@@ -10,7 +10,9 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   // Mirror of schema.pg.ts: optional normalized login username (identifier
-  // only, never a role grant) and the forced first-login password-change flag.
+  // only, never a role grant). must_change_password below is a legacy column
+  // from the removed forced-password-change feature — kept for DB
+  // compatibility, no longer read or written by application code.
   username: text("username").unique(),
   passwordHash: text("password_hash").notNull(),
   mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),

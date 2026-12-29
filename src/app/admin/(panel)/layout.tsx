@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { forbidden, redirect, unauthorized } from "next/navigation";
+import { forbidden, unauthorized } from "next/navigation";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminActionFeedback } from "@/components/admin/action-feedback";
 import { permissionsForRoles } from "@/server/authz/permissions";
@@ -32,13 +32,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     unauthorized();
   }
   if (access.status === "forbidden") {
-    // Forced first-login password change (provisioned Super Admin): send the
-    // account to change the initial password instead of the 403 page. The
-    // edge proxy normally redirects earlier; this is the server-side backstop
-    // based on the fresh DB flag inside getAdminAccess().
-    if (access.mustChangePassword) {
-      redirect("/change-password");
-    }
     forbidden();
   }
 

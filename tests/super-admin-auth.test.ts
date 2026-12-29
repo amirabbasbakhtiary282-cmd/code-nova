@@ -1,9 +1,10 @@
-// Dedicated Super Admin: env provisioning, username-or-email login, forced
-// first-login password change, and the server-side «پنل مدیریت» visibility
-// decision. Runs against the real schema (embedded PostgreSQL, migrations
-// applied); only the Auth.js session cookie is mocked (same pattern as
-// tests/admin-access.test.ts), everything after it is the real code path.
-import { compare } from "bcryptjs";
+// Dedicated Super Admin: env provisioning, username-or-email login, and the
+// server-side «پنل مدیریت» visibility decision. There is NO forced password
+// change anymore: a provisioned admin can use the panel immediately, and
+// changing the password is a voluntary signed-in action. Runs against the
+// real schema (embedded PostgreSQL, migrations applied); only the Auth.js
+// session cookie is mocked (same pattern as tests/admin-access.test.ts).
+import { compare, hash } from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPgDb } from "@/db/pg";
@@ -13,7 +14,6 @@ import { authenticateCredentials } from "@/server/authz/credentials";
 import { canSeeAdminPanel, getAdminAccess } from "@/server/authz/session";
 import { provisionSuperAdminFromEnv, ProvisionError } from "@/server/services/admin-provision";
 import { changePassword, PasswordChangeError } from "@/server/services/auth-service";
-import { hash } from "bcryptjs";
 
 const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: authMock }));
@@ -51,23 +51,26 @@ function sessionFor(userId: number) {
 }
 
 describe("provisionSuperAdminFromEnv", () => {
-  it("creates the Super Admin with bcrypt hash, super_admin role and forced-change flag", async () => {
+  it("creates the Super Admin with bcrypt hash and the super_admin role, immediately usable", async () => {
     const result = await provisionSuperAdminFromEnv({ ...ENV });
     expect(result).toEqual({
       status: "created",
       userId: expect.any(Number),
       username: USERNAME,
       email: EMAIL,
-      mustChangePassword: true,
     });
 
     const user = await repos.users.findByEmail(EMAIL);
     expect(user).not.toBeNull();
     expect(user?.username).toBe(USERNAME);
-    expect(user?.mustChangePassword).toBe(true);
     expect(user?.passwordHash).not.toBe(INITIAL);
     expect(await compare(INITIAL, user?.passwordHash ?? "")).toBe(true);
     expect(await repos.roles.listRolesForUser(user?.id ?? -1)).toContain("super_admin");
+
+    // No forced-change gate: admin access is granted right away.
+    authMock.mockResolvedValue(sessionFor(user?.id ?? -1));
+    expect((await getAdminAccess()).status).toBe("authorized");
+    expect(await canSeeAdminPanel()).toBe(true);
   });
 
   it("refuses to promote an existing ordinary account that owns the admin email", async () => {
@@ -81,27 +84,21 @@ describe("provisionSuperAdminFromEnv", () => {
     expect(roles).not.toContain("super_admin");
   });
 
-  it("is idempotent and never resets a password that was already changed", async () => {
+  it("is idempotent and never resets an existing admin password on re-run", async () => {
     const first = await provisionSuperAdminFromEnv({ ...ENV });
     await changePassword(first.userId, INITIAL, NEW_PASSWORD);
 
     const second = await provisionSuperAdminFromEnv({ ...ENV });
     expect(second.status).toBe("existing");
-    expect(second.mustChangePassword).toBe(false);
+    expect(second.userId).toBe(first.userId);
     expect(await authenticateCredentials(USERNAME, NEW_PASSWORD)).not.toBeNull();
     expect(await authenticateCredentials(USERNAME, INITIAL)).toBeNull();
-  });
 
-  it("while the forced change is pending, a re-run resets to the env password and keeps the flag", async () => {
-    const first = await provisionSuperAdminFromEnv({ ...ENV });
-    const second = await provisionSuperAdminFromEnv({
-      ...ENV,
-      ADMIN_INITIAL_PASSWORD: "rotated-initial-password",
-    });
-    expect(second.userId).toBe(first.userId);
-    expect(second.mustChangePassword).toBe(true);
-    expect(await authenticateCredentials(USERNAME, "rotated-initial-password")).not.toBeNull();
-    expect(await authenticateCredentials(USERNAME, INITIAL)).toBeNull();
+    // Even with a rotated env password, re-provisioning must not overwrite
+    // the credentials the admin actually uses now.
+    await provisionSuperAdminFromEnv({ ...ENV, ADMIN_INITIAL_PASSWORD: "rotated-env-password" });
+    expect(await authenticateCredentials(USERNAME, NEW_PASSWORD)).not.toBeNull();
+    expect(await authenticateCredentials(USERNAME, "rotated-env-password")).toBeNull();
   });
 });
 
@@ -110,8 +107,11 @@ describe("login by username or email", () => {
     await provisionSuperAdminFromEnv({ ...ENV });
 
     const byUsername = await authenticateCredentials(USERNAME, INITIAL);
-    expect(byUsername?.email).toBe(EMAIL);
-    expect(byUsername?.mustChangePassword).toBe(true);
+    expect(byUsername).toEqual({
+      id: expect.any(Number),
+      name: "مدیر سیستم",
+      email: EMAIL,
+    });
 
     const byUpperUsername = await authenticateCredentials("SUPERADMIN", INITIAL);
     expect(byUpperUsername?.id).toBe(byUsername?.id);
@@ -152,13 +152,12 @@ describe("login by username or email", () => {
       id: user.id,
       name: "یادگیرنده",
       email: "learner@example.test",
-      mustChangePassword: false,
     });
   });
 });
 
-describe("forced first-login password change", () => {
-  it("changePassword verifies the current password and clears the flag", async () => {
+describe("voluntary password change (signed-in self-service)", () => {
+  it("changePassword verifies the current password and rotates it", async () => {
     const { userId } = await provisionSuperAdminFromEnv({ ...ENV });
 
     await expect(changePassword(userId, "wrong-current-password", NEW_PASSWORD)).rejects.toBeInstanceOf(
@@ -168,36 +167,27 @@ describe("forced first-login password change", () => {
     await expect(changePassword(userId, INITIAL, "short")).rejects.toBeInstanceOf(PasswordChangeError);
 
     await changePassword(userId, INITIAL, NEW_PASSWORD);
-    const user = await repos.users.findById(userId);
-    expect(user?.mustChangePassword).toBe(false);
     expect(await authenticateCredentials(USERNAME, INITIAL)).toBeNull();
     expect(await authenticateCredentials(USERNAME, NEW_PASSWORD)).not.toBeNull();
+    // The stored value is a bcrypt hash, never the plaintext.
+    const user = await repos.users.findById(userId);
+    expect(user?.passwordHash).not.toBe(NEW_PASSWORD);
+    expect(await compare(NEW_PASSWORD, user?.passwordHash ?? "")).toBe(true);
   });
 
-  it("denies admin access server-side while the change is pending", async () => {
+  it("a failed change leaves the current credentials working (no partial writes)", async () => {
     const { userId } = await provisionSuperAdminFromEnv({ ...ENV });
-    authMock.mockResolvedValue(sessionFor(userId));
-
-    const pending = await getAdminAccess();
-    expect(pending.status).toBe("forbidden");
-    if (pending.status === "forbidden") expect(pending.mustChangePassword).toBe(true);
-
-    await changePassword(userId, INITIAL, NEW_PASSWORD);
-    const after = await getAdminAccess();
-    expect(after.status).toBe("authorized");
+    await expect(changePassword(userId, "wrong-current-password", NEW_PASSWORD)).rejects.toBeInstanceOf(
+      PasswordChangeError,
+    );
+    expect(await authenticateCredentials(USERNAME, INITIAL)).not.toBeNull();
   });
 });
 
 describe("canSeeAdminPanel (nav link visibility)", () => {
-  it("is true only for an active, already-changed Super Admin session", async () => {
+  it("is true for the provisioned Super Admin immediately, without any password change", async () => {
     const { userId } = await provisionSuperAdminFromEnv({ ...ENV });
-
-    // Pending forced change → hidden.
     authMock.mockResolvedValue(sessionFor(userId));
-    expect(await canSeeAdminPanel()).toBe(false);
-
-    // After the change → visible.
-    await changePassword(userId, INITIAL, NEW_PASSWORD);
     expect(await canSeeAdminPanel()).toBe(true);
   });
 
@@ -209,8 +199,10 @@ describe("canSeeAdminPanel (nav link visibility)", () => {
     });
     authMock.mockResolvedValue({ user: { id: normal.id, name: "یادگیرنده", email: normal.email } });
     expect(await canSeeAdminPanel()).toBe(false);
+    expect((await getAdminAccess()).status).toBe("forbidden");
 
     authMock.mockResolvedValue(null);
     expect(await canSeeAdminPanel()).toBe(false);
+    expect((await getAdminAccess()).status).toBe("unauthenticated");
   });
 });

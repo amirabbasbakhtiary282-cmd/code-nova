@@ -94,8 +94,8 @@ export class PasswordChangeError extends Error {
 
 /**
  * Changes the signed-in user's password after verifying the current one with
- * bcrypt. Used for the forced first login of the provisioned Super Admin
- * (clears mustChangePassword) and available to any signed-in user. The new
+ * bcrypt. Voluntary self-service change for any signed-in user (including
+ * the Super Admin) via /change-password. The new
  * password follows the same rules as registration and must differ from the
  * current one — replacing the initial password with itself is not a change.
  * Only the bcrypt hash is stored; the outcome is audited without secrets.

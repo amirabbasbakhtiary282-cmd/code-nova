@@ -24,6 +24,7 @@ function ChangePasswordForm() {
   return (
     <>
       {state.error ? <Alert variant="error" className="mb-4">{state.error}</Alert> : null}
+      {state.success ? <Alert variant="success" className="mb-4">{state.success}</Alert> : null}
       <form action={formAction} className="space-y-4">
         <Input name="currentPassword" type="password" label="رمز عبور فعلی" placeholder="••••••••" required autoComplete="current-password" dir="ltr" />
         <Input name="newPassword" type="password" label="رمز عبور جدید" placeholder="••••••••" required autoComplete="new-password" dir="ltr" />
@@ -31,7 +32,7 @@ function ChangePasswordForm() {
         <Button type="submit" className="w-full" loading={pending}>تغییر رمز عبور</Button>
       </form>
       <p className="mt-4 text-xs leading-6 text-muted-foreground">
-        رمز عبور جدید حداقل ۸ نویسه باشد و با رمز فعلی یکسان نباشد. بعد از تغییر، با رمز جدید دوباره وارد می‌شوی.
+        رمز عبور جدید حداقل ۸ نویسه باشد و با رمز فعلی یکسان نباشد. نشست فعلی‌ات بعد از تغییر فعال می‌ماند.
       </p>
     </>
   );
