@@ -35,8 +35,8 @@
    because a status transition revalidates the page and unmounts the button
    that reported it, and the Lab spec inserts its line with a single input
    event instead of per-character typing that Monaco dropped under load.
-8. Advanced motion & UX pass ◐ (reveal/stagger, shared skeletons + route
-   `loading.tsx`, sticky sections, reduced-motion ✅; parallax deferred)
+8. Advanced motion & UX pass ◐ (reveal/stagger, shared skeletons,
+   sticky sections, reduced-motion ✅; parallax deferred)
 9. Additional public pages: pricing, about, roadmap, faq, contact,
    changelog ⏳ (profile exists; **Nova Blog is live** in Phase 3: /blog, /blog/[slug],
    /blog/author/[username], /blog/me, /notifications)

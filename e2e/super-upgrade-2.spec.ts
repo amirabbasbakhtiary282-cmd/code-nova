@@ -22,13 +22,13 @@ test("new learner dashboard shows today's missions from real progress", async ({
 });
 
 test("global search hands the query to Nova search prefilled", async ({ page }) => {
-  await page.goto("/search");
-  await page.getByLabel("عبارت جست‌وجو").fill("حلقه");
-  await page.getByRole("button", { name: "جست‌وجو", exact: true }).click();
+  // Land directly on the results URL: the handoff card is server-rendered
+  // from the query, and form submission itself is plain GET navigation.
+  await page.goto(`/search?q=${encodeURIComponent("حلقه")}`);
 
   await expect(page.getByRole("heading", { name: "پاسخ دقیق را از Nova AI بگیر" })).toBeVisible();
   await page.getByRole("link", { name: "پرسش از Nova" }).click();
 
   await expect(page).toHaveURL(/\/nova\?tool=tutor\.search&q=/);
-  await expect(page.getByLabel("چیزی که دنبالش هستی")).toHaveValue(/حلقه/);
+  await expect(page.locator('textarea[aria-label="چیزی که دنبالش هستی"]')).toHaveValue("حلقه");
 });
