@@ -49,7 +49,7 @@ export default async function AdminContentPage() {
       href: "/admin/content/lessons",
       icon: BookOpenCheck,
       title: "درس‌ها",
-      description: "ویرایش متن، مثال‌های کد، نکات و اشتباه‌های رایج درس‌ها؛ انتشار یا بازگردانی به پیش‌نویس.",
+      description: "ویرایش متن، مثال‌های کد، نکات و اشتباه‌های رایج درس‌ها؛ چرخه پیش‌نویس ← بازبینی ← تأیید ← انتشار.",
       count: totals?.lessons,
       drafts: totals?.lessonDrafts,
     },
@@ -57,7 +57,7 @@ export default async function AdminContentPage() {
       href: "/admin/content/exercises",
       icon: Dumbbell,
       title: "تمرین‌ها",
-      description: "ویرایش صورت مسئله، کد شروع، گام‌های حل و راهنما؛ انتشار یا بازگردانی به پیش‌نویس.",
+      description: "ویرایش صورت مسئله، کد شروع، گام‌های حل و راهنما؛ چرخه پیش‌نویس ← بازبینی ← تأیید ← انتشار.",
       count: totals?.exercises,
       drafts: totals?.exerciseDrafts,
     },
@@ -68,7 +68,7 @@ export default async function AdminContentPage() {
       <PageIntro
         eyebrow="پنل مدیریت"
         title="محتوای آموزشی"
-        description="درس‌ها و تمرین‌ها موجودیت‌های واقعی پایگاه داده‌اند: ویرایش با اعتبارسنجی سروری، انتشار/لغو انتشار فوری، و تاریخچه بازبینی خودکار که هر تغییری را برگشت‌پذیر می‌کند."
+        description="درس‌ها و تمرین‌ها موجودیت‌های واقعی پایگاه داده‌اند: ویرایش با اعتبارسنجی سروری، چرخه انتشار پیش‌نویس ← بازبینی ← تأیید ← انتشار با تفکیک مجوز نویسنده و بازبین، و تاریخچه بازبینی خودکار که هر تغییری را برگشت‌پذیر می‌کند."
       />
 
       {errorMessage ? (
