@@ -1,0 +1,118 @@
+name: Blog editorial seed (manual)
+
+# Publishes the Nova Blog editorial articles into the production database.
+#
+#   verify secret → db:status (read-only pre-check) → db:seed:blog → summary
+#
+# Safety properties:
+#   - Manual only: triggered exclusively via workflow_dispatch. There is NO
+#     push / pull_request / schedule trigger, so merging code can never run
+#     this against production.
+#   - main only: the job-level `if` requires github.ref == refs/heads/main.
+#   - One run at a time: the concurrency group serializes runs and never
+#     cancels a seed halfway (cancel-in-progress: false).
+#   - Blog-only writes: the single write step is `npm run db:seed:blog`,
+#     which upserts only the editorial author identity and the editorial
+#     articles (idempotent by slug; never changes an existing article's
+#     status or counters). It never runs the full content seed, migrations
+#     or admin provisioning, and touches no course/lesson/exercise data,
+#     no user progress and no accounts.
+#   - Connection/secrets are injected as env vars and masked by Actions.
+#     The verify step prints only whether the secret is present — never its
+#     value. TLS verification is never disabled (DB_SSL_REJECT_UNAUTHORIZED
+#     stays "true"); DB_SSL_CA is passed through when configured.
+#
+# Required repository secret:
+#   PRODUCTION_DATABASE_URL   production PostgreSQL URI (the same value the
+#                             production-setup workflow uses)
+# Optional:
+#   DB_SSL_CA                 provider CA certificate (e.g. Aiven ca.pem)
+#                             when certificate verification needs a pinned CA.
+
+on:
+  workflow_dispatch:
+
+# Two concurrent runs would race on the same production database, so allow
+# exactly one at a time and never cancel a seed halfway through.
+concurrency:
+  group: blog-editorial-seed
+  cancel-in-progress: false
+
+# Least privilege: this workflow only reads the repository; database access
+# goes through the secrets, never through the GitHub token.
+permissions:
+  contents: read
+
+jobs:
+  seed-blog:
+    name: Seed Nova Blog editorial posts (production)
+    # Belt and braces on top of workflow_dispatch: only main may ever execute
+    # this, even if someone dispatches it from another ref.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # --- credentials (from repository secrets only) ---
+      DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+      # Optional pinned provider CA; empty/unset keeps public-root
+      # verification (verification itself is never disabled here).
+      DB_SSL_CA: ${{ secrets.DB_SSL_CA }}
+      # --- non-secret connection policy (mirrors production-setup) ---
+      DB_DRIVER: postgres
+      DB_SSL: "true"
+      DB_SSL_REJECT_UNAUTHORIZED: "true"
+      DB_POOL_MAX: "5"
+      # The explicit steps below are the only writers: connecting for the
+      # pre-check must never auto-migrate or auto-seed as a side effect.
+      DB_AUTO_MIGRATE: "false"
+      DB_AUTO_SEED: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Fail fast with a readable message instead of a confusing driver
+      # error. Only "is it set?" is printed — never the value.
+      - name: Verify required secret is configured
+        run: |
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "::error title=Missing secret::Repository secret PRODUCTION_DATABASE_URL is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          echo "PRODUCTION_DATABASE_URL is configured."
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Read-only pre-check: proves the database is reachable and the schema
+      # is migrated BEFORE anything is written. db:status only runs SELECTs.
+      - name: Pre-check database connection and schema (read-only)
+        run: npm run db:status
+
+      # The single write step. pipefail keeps a seed failure from being
+      # masked by tee; the captured counts feed the run summary below.
+      - name: Seed Nova Blog editorial posts (idempotent upsert)
+        run: |
+          set -o pipefail
+          npm run db:seed:blog | tee seed-output.txt
+
+      # Read-only post-check: database still reachable and migrated after
+      # the seed. Fails the run if the database dropped mid-seed.
+      - name: Verify database after seed (read-only)
+        run: npm run db:status
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Nova Blog editorial seed finished"
+            echo ""
+            echo '```'
+            cat seed-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

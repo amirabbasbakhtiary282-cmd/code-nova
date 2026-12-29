@@ -20,6 +20,7 @@
     "db:generate": "drizzle-kit generate --config=drizzle.config.pg.ts",
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db-migrate.ts",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db-seed.ts",
+    "db:seed:blog": "tsx --tsconfig tsconfig.json scripts/db-seed-blog.ts",
     "db:status": "tsx --tsconfig tsconfig.json scripts/db-status.ts",
     "db:import": "tsx --tsconfig tsconfig.json scripts/import-sqlite-to-postgres.ts",
     "admin:provision": "tsx --tsconfig tsconfig.json scripts/provision-admin.ts"
