@@ -20,7 +20,18 @@ export const users = pgTable("users", {
   id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  // Optional login username (normalized lowercase). NULL for accounts that
+  // only ever log in by email; set for the env-provisioned Super Admin so the
+  // same account can authenticate with username OR email. The username is an
+  // identifier only — it never grants a role by itself; authorization always
+  // comes from user_roles after a successful bcrypt check.
+  username: text("username").unique(),
   passwordHash: text("password_hash").notNull(),
+  // True only for the provisioned Super Admin until the first successful
+  // password change. While true, page navigation is forced to
+  // /change-password and admin access is denied (defense in depth: the edge
+  // proxy reads the flag from the JWT, the server re-reads it from the DB).
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   // NULL = the account is enabled (default for every existing row). A
   // timestamp marks when an admin disabled the account; clearing it re-enables.
   // Never shown to non-admins; never used as a "soft delete" marker.

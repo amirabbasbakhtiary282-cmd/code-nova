@@ -12,7 +12,7 @@ const unique = () => `e2e-studio-${Date.now().toString(36)}-${Math.random().toSt
 async function signIn(page: Page, email: string, password: string, callbackUrl: string) {
   await page.goto(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   await waitForFormHydration(page);
-  await page.getByLabel("ایمیل", { exact: true }).fill(email);
+  await page.getByLabel("نام کاربری یا ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(password);
   await page.getByRole("button", { name: "ورود", exact: true }).click();
 }

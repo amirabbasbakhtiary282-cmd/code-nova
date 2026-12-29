@@ -9,7 +9,11 @@ export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  // Mirror of schema.pg.ts: optional normalized login username (identifier
+  // only, never a role grant) and the forced first-login password-change flag.
+  username: text("username").unique(),
   passwordHash: text("password_hash").notNull(),
+  mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
   // NULL = enabled; a timestamp marks the moment an admin disabled the account.
   disabledAt: integer("disabled_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })

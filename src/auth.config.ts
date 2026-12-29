@@ -45,6 +45,38 @@ export const authConfig = {
   callbacks: {
     authorized({ auth: session, request }) {
       const { pathname } = request.nextUrl;
+      // Forced first-login password change (provisioned Super Admin): while
+      // the JWT flag is set, page navigation bounces to /change-password.
+      // The flag is only a gate — the change itself is verified against the
+      // database, and after a successful change the user signs in again, so
+      // the next JWT carries mustChangePassword=false. API routes still get
+      // their own JSON authorization (admin APIs additionally deny via the
+      // server-side guard, which re-reads the flag from the database).
+      const mustChangePassword =
+        (session?.user as { mustChangePassword?: unknown } | undefined)?.mustChangePassword === true;
+      if (mustChangePassword) {
+        const allowed =
+          pathname.startsWith("/change-password") ||
+          pathname.startsWith("/api/auth") ||
+          pathname.startsWith("/api/");
+        if (!allowed) {
+          const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+          const protocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+          let origin = request.nextUrl.origin;
+          if (host && (protocol === "http" || protocol === "https")) {
+            try {
+              const forwardedUrl = new URL(`${protocol}://${host}`);
+              if (!forwardedUrl.username && !forwardedUrl.password && forwardedUrl.pathname === "/") {
+                origin = forwardedUrl.origin;
+              }
+            } catch {
+              // Fall back to Next's request origin if the proxy header is malformed.
+            }
+          }
+          return Response.redirect(new URL("/change-password", origin), 307);
+        }
+        return true;
+      }
       // /admin requires a session here (guests → /login). Authorization
       // (the admin role) is NOT decided at the edge: the proxy has no
       // database access, so the admin layout/pages/API re-check the role
@@ -86,6 +118,10 @@ export const authConfig = {
     jwt({ token, user }) {
       if (user?.id) {
         token.userId = String(user.id);
+        // Set only at sign-in from the verified DB account (see authorize);
+        // never taken from client input. Boolean only — no sensitive data.
+        token.mustChangePassword =
+          (user as { mustChangePassword?: unknown }).mustChangePassword === true;
       }
       return token;
     },
@@ -93,6 +129,8 @@ export const authConfig = {
       if (token.userId) {
         session.user.id = String(token.userId);
       }
+      (session.user as { mustChangePassword?: boolean }).mustChangePassword =
+        token.mustChangePassword === true;
       return session;
     },
   },

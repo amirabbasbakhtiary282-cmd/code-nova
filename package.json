@@ -21,7 +21,8 @@
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db-migrate.ts",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db-seed.ts",
     "db:status": "tsx --tsconfig tsconfig.json scripts/db-status.ts",
-    "db:import": "tsx --tsconfig tsconfig.json scripts/import-sqlite-to-postgres.ts"
+    "db:import": "tsx --tsconfig tsconfig.json scripts/import-sqlite-to-postgres.ts",
+    "admin:provision": "tsx --tsconfig tsconfig.json scripts/provision-admin.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

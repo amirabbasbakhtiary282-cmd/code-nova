@@ -64,6 +64,13 @@
       "when": 1798489933590,
       "tag": "0008_learning",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798548662741,
+      "tag": "0009_pretty_hitman",
+      "breakpoints": true
     }
   ]
 }

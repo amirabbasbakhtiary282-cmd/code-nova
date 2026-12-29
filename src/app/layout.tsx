@@ -6,6 +6,7 @@ import { Header } from "@/components/layout/header";
 import { ScrollProgress } from "@/components/ui/scroll-progress";
 import { AnnouncementBanner } from "@/components/ui/announcement-banner";
 import { getPublicSiteSettings } from "@/server/services/public-settings";
+import { canSeeAdminPanel } from "@/server/authz/session";
 import "./globals.css";
 import "./design-system.css";
 
@@ -34,6 +35,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // Public subset only — never throws; falls back to defaults when the DB is
   // unreachable so the public chrome never renders an error page.
   const { announcementBanner } = await getPublicSiteSettings();
+  // Permanent «پنل مدیریت» nav link: decided server-side from the verified
+  // session + fresh DB roles (see canSeeAdminPanel). The client header only
+  // renders the boolean; /admin itself still enforces authorization.
+  const canAccessAdmin = await canSeeAdminPanel();
   return (
     <html lang="fa" dir="rtl" data-theme="dark" suppressHydrationWarning>
       <head>
@@ -46,7 +51,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <a href="#main-content" className="skip-link">پرش به محتوای اصلی</a>
           <ScrollProgress />
           <AnnouncementBanner text={announcementBanner} />
-          <Header />
+          <Header canAccessAdmin={canAccessAdmin} />
           <div id="main-content">{children}</div>
           <Footer />
         </Providers>

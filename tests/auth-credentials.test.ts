@@ -31,8 +31,13 @@ describe("login with the current schema", () => {
   it("accepts the correct password and returns the account identity only", async () => {
     const user = await makeUser("login@example.test");
     const account = await authenticateCredentials(user.email, PASSWORD);
-    expect(account).toEqual({ id: user.id, name: "Account", email: "login@example.test" });
-    expect(Object.keys(account ?? {}).sort()).toEqual(["email", "id", "name"]);
+    expect(account).toEqual({
+      id: user.id,
+      name: "Account",
+      email: "login@example.test",
+      mustChangePassword: false,
+    });
+    expect(Object.keys(account ?? {}).sort()).toEqual(["email", "id", "mustChangePassword", "name"]);
   });
 
   it("refuses a wrong password and an unknown email with the same generic null", async () => {
@@ -58,6 +63,15 @@ describe("schema: account status is the only lifecycle column", () => {
       column_name: string;
     }[];
     const columns = list.map((row) => row.column_name);
-    expect(columns).toEqual(["created_at", "disabled_at", "email", "id", "name", "password_hash"]);
+    expect(columns).toEqual([
+      "created_at",
+      "disabled_at",
+      "email",
+      "id",
+      "must_change_password",
+      "name",
+      "password_hash",
+      "username",
+    ]);
   });
 });

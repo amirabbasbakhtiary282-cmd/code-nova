@@ -16,6 +16,8 @@ export interface ActiveAccount {
   id: number;
   name: string | null;
   email: string | null;
+  /** Fresh from the DB on every call (provisioned Super Admin, first login). */
+  mustChangePassword: boolean;
 }
 
 export type AccountAccess =
@@ -48,7 +50,12 @@ export async function getActiveAccount(): Promise<AccountAccess> {
 
   return {
     status: "active",
-    account: { id: user.id, name: session.user.name ?? null, email: session.user.email ?? null },
+    account: {
+      id: user.id,
+      name: session.user.name ?? null,
+      email: session.user.email ?? null,
+      mustChangePassword: user.mustChangePassword ?? false,
+    },
   };
 }
 
