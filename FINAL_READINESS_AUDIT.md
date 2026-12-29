@@ -87,8 +87,22 @@
 - `tests/content-studio.test.ts`, `tests/admin-permissions.test.ts` — پوشش
   چرخه کامل، رد انتشار مستقیم پیش‌نویس، تفکیک tierها، ماتریس مجوز
 - `e2e/admin-content.spec.ts` — سناریوی E2E به‌روزرسانی شد تا کل چرخه
-  (ارسال بازبینی → تأیید → انتشار → لغو انتشار) را در مرورگر واقعی بسنجد؛
-  پس از این به‌روزرسانی، جاب E2E در CI دوباره سبز شد.
+  (ارسال بازبینی → تأیید → انتشار → لغو انتشار) را در مرورگر واقعی بسنجد.
+- `src/components/admin/action-feedback.tsx` (جدید) + بنر بازخورد در
+  `src/app/admin/(panel)/layout.tsx` و `feedback="banner"` در
+  `confirm-action.tsx`/`lifecycle-actions.tsx` — رفع شکست واقعی CI:
+  پیام موفقیت داخل خودِ دکمه رندر می‌شد و چون عملیات چرخه‌ای صفحه را
+  revalidate می‌کرد، همان دکمه (با پیامش) در همان commit حذف می‌شد؛ بنابراین
+  «برای بازبینی ارسال شد» هرگز دیده نمی‌شد. حالا پیام در یک بنر
+  صفحه‌محور ثبت می‌شود که از refresh جان سالم به در می‌برد (۱۰ ثانیه
+  خودش جمع می‌شود)؛ پیام خطا همچنان داخل دیالوگ می‌ماند.
+- `e2e/support/editor.ts` + `e2e/flows.spec.ts` — رفع شکست واقعی CI در Lab:
+  `page.keyboard.type()` تایپ به‌تایپ ارسال می‌کرد و Monaco زیر بار CI
+  کاراکترها را گم می‌کرد (`console.log('PLAYWRIGHT_L))'`). حالا متن با یک
+  input event درج می‌شود (و fallback با `insertText` روی textarea)؛ همان
+  assertionهای محتوای مدل، خروجی کنسول و ماندگاری draft باقی است.
+- `e2e/admin-users.spec.ts` — رفع flaky: assertion حالت خالی به نسخهٔ
+  visible محدود شد (دو نسخه از پیام، یکی hidden، strict mode را می‌شکست).
 - `package.json`/`package-lock.json` — overrideها
 
 ## ۵. ماتریس وضعیت قابلیت‌ها (پس از این جلسه)
@@ -147,7 +161,7 @@ PWA (no-store/private محترم است).
 | `qa:content` / `qa:quizzes` / `qa:db:pg` | ✅ هر سه |
 | `npm run build` (production) | ✅ بدون نیاز به DB |
 | Playwright E2E در sandbox | ⚠️ اجرا ممکن نیست (دانلود مرورگرها از CDN مسدود است — محدودیت واقعی محیط) |
-| **Playwright E2E در GitHub Actions** (Chromium+Firefox+WebKit) | ✅ **سبز** — run `52415367222` و PR run `52415402578`، هر ۴ جاب (quality/e2e/embedded/postgres) success |
+| **Playwright E2E در GitHub Actions** (Chromium+Firefox+WebKit) | ✅ **سبز** — run `52444605884` (SHA `af9a97b`): **۱۱۷/۱۱۷ pass، بدون flaky**؛ هر ۴ جاب (quality/e2e/embedded/postgres) success |
 | `npm audit` | ۱۲ → **۷** (باقی‌مانده dev-only، بخش ۶) |
 
 ## ۸–۱۰. SHA، PRها و CI
@@ -157,9 +171,12 @@ PWA (no-store/private محترم است).
 - **PRهای ادغام‌شده:** #10، #11، #13، #14 (از جلسات قبل؛ #14 تأیید با
   `gh pr view 14`). **PR جدید این جلسه: #15** (`Final readiness: dependency
   hardening, error/SEO surfaces, account security card` + کامیت lifecycle) —
-  وضعیت: OPEN، CI سبز، منتظر بازبینی/ادغام مالک.
+  وضعیت: OPEN، CI سبز (SHA `af9a97b`)، منتظر بازبینی/ادغام مالک.
 - **CI نهایی:** روی شاخه کاری هر دو run (push + pull_request) با **۴/۴ جاب
-  success** — از جمله E2E واقعی سه‌مرورگری و تست روی سرویس PostgreSQL واقعی.
+  success** — از جمله E2E واقعی سه‌مرورگری (۱۱۷/۱۱۷) و تست روی سرویس
+  PostgreSQL واقعی. سه شکست Content Studio (کروم/فایرفاکس/وکیت) و شکست Lab
+  که پیش از این رفع، CI را قرمز می‌کردند، با علت‌زدایی واقعی رفع شدند
+  (نه skip، نه افزایش timeout): `3b7f1fd` و `af9a97b`.
 
 ## ۱۱. محدودیت‌های باقی‌مانده (صادقانه)
 

@@ -29,7 +29,12 @@
    separation ✅ (PR #15, `admin:content:review`). Remaining: permanent account
    deletion remains deferred. E2E: the sandbox cannot download Playwright
    browsers (CDN blocked), but the **GitHub Actions E2E job runs real
-   Chromium/Firefox/WebKit suites and is green** (verified on PR #15 CI).
+   Chromium/Firefox/WebKit suites and is green** (117/117, no flaky — PR #15
+   CI, SHA `af9a97b`). Two CI-only failures were fixed at the root, not
+   papered over: lifecycle confirmations are published to a page-level banner
+   because a status transition revalidates the page and unmounts the button
+   that reported it, and the Lab spec inserts its line with a single input
+   event instead of per-character typing that Monaco dropped under load.
 8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
 9. Additional public pages: pricing, about, roadmap, faq, contact,
