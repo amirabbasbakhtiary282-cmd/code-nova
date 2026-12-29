@@ -186,14 +186,16 @@ describe("Server Action: change user role", () => {
       );
       expect(result.status).toBe("success");
     }
+    // Role lists are ordered alphabetically by the repository contract, so the
+    // assertion does not depend on PostgreSQL heap order.
     expect(await rolesOf(target.id)).toEqual([
-      "learner",
-      "content_manager",
-      "writer",
-      "reviewer",
-      "instructor",
-      "moderator",
       "analyst",
+      "content_manager",
+      "instructor",
+      "learner",
+      "moderator",
+      "reviewer",
+      "writer",
     ]);
   });
 
