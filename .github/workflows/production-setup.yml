@@ -1,0 +1,144 @@
+name: production-setup
+
+# One-time production bootstrap for a Render Free deployment (no Shell, SSH
+# or One-off Jobs there): apply migrations, verify them, then create the
+# dedicated Super Admin from server secrets.
+#
+#   npm ci → verify secrets → db:migrate → db:status → admin:provision
+#
+# Safety properties (also covered by tests/production-setup-workflow.test.ts):
+#   - Manual only: triggered exclusively via workflow_dispatch from the
+#     Actions tab. There is deliberately NO push / pull_request / schedule
+#     trigger, so merging code can never run this against production.
+#   - main only: the job-level `if` requires github.ref == refs/heads/main,
+#     so even a manual dispatch from a feature branch is skipped.
+#   - One run at a time: the concurrency group serializes runs and never
+#     cancels a migration halfway (cancel-in-progress: false).
+#   - No seeding, no data deletion, no ordinary-account changes: the only
+#     database writes are the committed drizzle-pg migrations and the
+#     idempotent Super Admin provisioning (which refuses to promote an
+#     existing ordinary account). db:seed is never invoked here.
+#   - Any failing step stops the job (default Actions behaviour); later
+#     steps (status/provisioning) never run after a failed migrate.
+#   - Secrets are injected as env vars and masked by Actions. No step
+#     echoes them, prints the environment, or enables `set -x`; the logs
+#     show only step outcomes and the provisioning summary (status,
+#     username, email, user id, must-change flag) — never the initial
+#     password or any password hash.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   PRODUCTION_DATABASE_URL   production PostgreSQL URI (same value as the
+#                             Render service's DATABASE_URL; no sslmode=…)
+#   ADMIN_USERNAME            Super Admin login username
+#   ADMIN_EMAIL               Super Admin email (also accepted at login)
+#   ADMIN_INITIAL_PASSWORD    one-time initial password (bcrypt-hashed by
+#                             the provisioning script; first login must
+#                             change it)
+# Optional:
+#   DB_SSL_CA                 provider CA certificate (e.g. Aiven ca.pem)
+#                             when certificate verification needs a pinned
+#                             CA; leave unset otherwise.
+
+on:
+  workflow_dispatch:
+
+# Two concurrent runs would race on the same production database, so allow
+# exactly one at a time and never cancel a run halfway through a migration.
+concurrency:
+  group: production-setup
+  cancel-in-progress: false
+
+# Least privilege: this workflow only reads the repository; database access
+# goes through the secrets, never through the GitHub token.
+permissions:
+  contents: read
+
+jobs:
+  production-setup:
+    name: Migrate · Status · Provision Super Admin
+    # Belt and braces on top of workflow_dispatch: only the main branch may
+    # ever execute this, even if someone dispatches it from another ref.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # --- credentials (from repository secrets only) ---
+      DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+      ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+      ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+      ADMIN_INITIAL_PASSWORD: ${{ secrets.ADMIN_INITIAL_PASSWORD }}
+      # Optional pinned provider CA; empty/unset keeps public-root
+      # verification (verification itself is never disabled here).
+      DB_SSL_CA: ${{ secrets.DB_SSL_CA }}
+      # --- non-secret connection policy (mirrors aiven-setup.yml) ---
+      DB_DRIVER: postgres
+      DB_SSL: "true"
+      DB_SSL_REJECT_UNAUTHORIZED: "true"
+      DB_POOL_MAX: "5"
+      # The explicit steps below are the only writers: connecting for
+      # provisioning must never auto-migrate or auto-seed as a side effect.
+      DB_AUTO_MIGRATE: "false"
+      DB_AUTO_SEED: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Same major as ci.yml / aiven-setup.yml.
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Fail fast, before any database command, when a required secret is
+      # missing. Only "is it set?" is reported — never a secret value.
+      - name: Verify required secrets are configured
+        run: |
+          missing=0
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "::error title=Missing secret::Repository secret PRODUCTION_DATABASE_URL is not set (Settings → Secrets and variables → Actions)."
+            missing=1
+          fi
+          if [ -z "${ADMIN_USERNAME}" ]; then
+            echo "::error title=Missing secret::Repository secret ADMIN_USERNAME is not set."
+            missing=1
+          fi
+          if [ -z "${ADMIN_EMAIL}" ]; then
+            echo "::error title=Missing secret::Repository secret ADMIN_EMAIL is not set."
+            missing=1
+          fi
+          if [ -z "${ADMIN_INITIAL_PASSWORD}" ]; then
+            echo "::error title=Missing secret::Repository secret ADMIN_INITIAL_PASSWORD is not set."
+            missing=1
+          fi
+          if [ "${missing}" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Required secrets are present."
+
+      # From here on, a failing step stops the job: db:status and
+      # admin:provision never run after a failed migration.
+      - name: Apply migrations (drizzle-pg/)
+        run: npm run db:migrate
+
+      - name: Verify migrations (read-only)
+        run: npm run db:status
+
+      - name: Provision Super Admin (idempotent)
+        run: npm run admin:provision
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Production setup finished"
+            echo ""
+            echo "- secrets verified (values never printed)"
+            echo "- migrations applied from \`drizzle-pg/\` (\`db:migrate\`)"
+            echo "- migration state verified read-only (\`db:status\`)"
+            echo "- Super Admin provisioning completed (\`admin:provision\`); see its log line above for status, username and user id"
+            echo "- no seeding or other database writes were performed"
+          } >> "$GITHUB_STEP_SUMMARY"

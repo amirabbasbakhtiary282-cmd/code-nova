@@ -77,6 +77,11 @@ npm run db:status      # read-only: reachable / schema migrated / تعداد د�
 - `db:status` هرگز migrate/seed نمی‌کند؛ فقط `SELECT` می‌زند.
 - در production، نبودِ `DATABASE_URL` خطاست و به دیتابیس موقت fallback نمی‌شود.
 
+> مسیر پیشنهادی بدون Shell روی Render Free: workflow دستی
+> **`production-setup`** (فقط از `main`، فقط از تب Actions) همین migration و
+> status و ساخت Super Admin را بدون seed اجرا می‌کند — مراحل دقیق تنظیم
+> Secretها و اجرا در [PRODUCTION_SETUP.md](PRODUCTION_SETUP.md).
+
 ## ۴) تنظیم سرویس Render (بدون ساخت دیتابیس Render)
 
 1. سرویس وب موجود: Build `npm ci && npm run build`، Start `npm run start`.

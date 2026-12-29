@@ -15,8 +15,8 @@ import { ProvisionError, provisionSuperAdminFromEnv } from "../src/server/servic
 async function main(): Promise<void> {
   const result = await provisionSuperAdminFromEnv();
   console.log(
-    `[provision-admin] Super Admin ready: status=${result.status} username=${result.username} ` +
-      `email=${result.email} must_change_password=${result.mustChangePassword}`,
+    `[provision-admin] Super Admin ready: status=${result.status} user_id=${result.userId} ` +
+      `username=${result.username} email=${result.email} must_change_password=${result.mustChangePassword}`,
   );
 }
 
