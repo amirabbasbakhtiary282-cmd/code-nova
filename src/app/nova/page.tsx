@@ -132,7 +132,7 @@ export default async function NovaHubPage({
       </section>
 
       <section id="nova-panel" aria-label="پنل Nova AI" className="scroll-mt-24">
-        <NovaPanel standalone initialIntent={initialIntent} />
+        <NovaPanel standalone initialIntent={initialIntent} initialQuery={initialQuery} />
       </section>
 
       <section className="grid gap-4 md:grid-cols-3" aria-label="Nova AI چطور کار می‌کند؟">
