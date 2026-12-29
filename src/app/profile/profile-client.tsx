@@ -16,7 +16,7 @@ import { getLessonsForCourse } from "@/content/courses";
 import { courses } from "@/content/courses/courses";
 import { useUserProgress } from "@/features/progress/hooks";
 
-export default function ProfileClient() {
+export default function ProfileClient({ novaVerseEnabled = false }: { novaVerseEnabled?: boolean }) {
   const { data: session, status } = useSession();
   const progress = useUserProgress();
   const stats = computeDashboardStats(progress);
@@ -61,6 +61,9 @@ export default function ProfileClient() {
           <div className="mt-6 grid gap-2 border-t border-border pt-4">
             <Link href="/onboarding" className="liquid-action liquid-action--sm justify-start"><Sparkles className="h-4 w-4 text-primary" aria-hidden /> پروفایل یادگیری (سطح، اهداف، حذف)</Link>
             <Link href="/path" className="liquid-action liquid-action--sm justify-start"><Map className="h-4 w-4 text-primary" aria-hidden /> مسیر یادگیری من</Link>
+            {novaVerseEnabled ? (
+              <Link href="/novaverse/profile" className="liquid-action liquid-action--sm justify-start"><Trophy className="h-4 w-4 text-warning" aria-hidden /> پروفایل نواورس</Link>
+            ) : null}
           </div>
         </Card>
 

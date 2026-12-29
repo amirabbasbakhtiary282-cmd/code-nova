@@ -5,6 +5,7 @@ import DashboardClient from "./dashboard-client";
 import { listPublicExercises } from "@/server/services/content-catalog";
 import { getOnboardingPromptState } from "@/server/services/learning-profile";
 import { buildLearningPathView } from "@/server/services/learning-paths";
+import { isNovaVerseEnabled } from "@/features/novaverse/config";
 
 // The edge proxy only proves "someone is signed in"; this page proves the
 // account still exists and is enabled before rendering any member content.
@@ -46,5 +47,12 @@ export default async function DashboardPage() {
     console.error("[dashboard] learning-path extras unavailable", error instanceof Error ? error.name : "unknown");
   }
 
-  return <DashboardClient exercises={exercises} onboardingPrompt={onboardingPrompt} nextStep={nextStep} />;
+  return (
+    <DashboardClient
+      exercises={exercises}
+      onboardingPrompt={onboardingPrompt}
+      nextStep={nextStep}
+      novaVerseEnabled={isNovaVerseEnabled()}
+    />
+  );
 }

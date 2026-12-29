@@ -619,3 +619,285 @@ export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
 export type ProjectRow = typeof projects.$inferSelect;
 export type ProjectMilestoneRow = typeof projectMilestones.$inferSelect;
 export type CertificateRow = typeof certificates.$inferSelect;
+
+/* ---------- NovaVerse (gamification layer) ---------- */
+//
+// Additive, backward-compatible tables. Nothing here alters or reads an
+// existing table's meaning: XP/progress already recorded in
+// lesson_progress/submissions/quiz_attempts stays the source of truth and is
+// only *projected* into novaverse_xp_events (idempotent by source key), so a
+// learner's historical progress is preserved and never re-paid.
+//
+// Security invariants encoded in the schema:
+// - novaverse_xp_events has a unique (user_id, source, source_key) index: the
+//   database, not the application, is the final guard against double awards.
+// - quest claims / achievement unlocks / boss steps are unique per
+//   (user, key, period) for the same reason.
+// - every table cascades on user delete, so account deletion stays complete.
+
+export const novaverseProfiles = pgTable("novaverse_profiles", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Lifetime XP awarded by the server ledger (never client-supplied). */
+  xpTotal: integer("xp_total").notNull().default(0),
+  /** Soft currency earned from real activity only; spent on cosmetics only. */
+  coins: integer("coins").notNull().default(0),
+  /** Active season id (derived from the calendar, stored for auditability). */
+  seasonId: text("season_id").notNull().default(""),
+  /** Off by default: competitive visibility is opt-in (privacy-first). */
+  shareProfile: boolean("share_profile").notNull().default(false),
+  /** Equipped cosmetic ids — purely visual, never a gameplay advantage. */
+  equippedTitle: text("equipped_title"),
+  equippedFrame: text("equipped_frame"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+});
+
+export const novaverseXpEvents = pgTable(
+  "novaverse_xp_events",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 'lesson' | 'exercise' | 'quiz' | 'course' | 'boss_step' | 'boss' | 'quest' | 'duel' | 'season' */
+    source: text("source").notNull(),
+    /** Stable identity of the verified activity (lesson/exercise/quiz key). */
+    sourceKey: text("source_key").notNull(),
+    xp: integer("xp").notNull().default(0),
+    coins: integer("coins").notNull().default(0),
+    /** Skill tree bucket this activity fed (NULL for non-skill sources). */
+    skillKey: text("skill_key"),
+    skillXp: integer("skill_xp").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("novaverse_xp_events_user_source_idx").on(t.userId, t.source, t.sourceKey),
+    index("novaverse_xp_events_user_created_idx").on(t.userId, t.createdAt),
+    index("novaverse_xp_events_created_idx").on(t.createdAt),
+  ],
+);
+
+export const novaverseQuestClaims = pgTable(
+  "novaverse_quest_claims",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questKey: text("quest_key").notNull(),
+    /** Period bucket the claim belongs to (day / ISO week / 'story'). */
+    periodKey: text("period_key").notNull(),
+    xpAwarded: integer("xp_awarded").notNull().default(0),
+    coinsAwarded: integer("coins_awarded").notNull().default(0),
+    claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_quest_claims_user_quest_period_idx").on(t.userId, t.questKey, t.periodKey)],
+);
+
+export const novaverseAchievements = pgTable(
+  "novaverse_achievements",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    achievementKey: text("achievement_key").notNull(),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_achievements_user_key_idx").on(t.userId, t.achievementKey)],
+);
+
+export const novaverseInventory = pgTable(
+  "novaverse_inventory",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemKey: text("item_key").notNull(),
+    /** 'achievement' | 'shop' | 'boss' | 'season' — provenance for the UI. */
+    source: text("source").notNull().default("shop"),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_inventory_user_item_idx").on(t.userId, t.itemKey)],
+);
+
+export const novaverseSkills = pgTable(
+  "novaverse_skills",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    skillKey: text("skill_key").notNull(),
+    xp: integer("xp").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_skills_user_skill_idx").on(t.userId, t.skillKey)],
+);
+
+export const novaverseLeagueEntries = pgTable(
+  "novaverse_league_entries",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** ISO week start date (YYYY-MM-DD, league timezone). */
+    weekKey: text("week_key").notNull(),
+    /** Fair cohort key: season + week + tier + activity band + bucket index. */
+    cohortKey: text("cohort_key").notNull(),
+    tier: text("tier").notNull().default("bronze"),
+    joinedAt: timestamp("joined_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("novaverse_league_entries_user_week_idx").on(t.userId, t.weekKey),
+    index("novaverse_league_entries_cohort_idx").on(t.cohortKey),
+  ],
+);
+
+export const novaverseSquads = pgTable(
+  "novaverse_squads",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    name: text("name").notNull(),
+    /** Short invite code (unique); joining requires the code, never an email. */
+    code: text("code").notNull().unique(),
+    ownerId: integer("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_squads_code_idx").on(t.code)],
+);
+
+export const novaverseSquadMembers = pgTable(
+  "novaverse_squad_members",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    squadId: integer("squad_id")
+      .notNull()
+      .references(() => novaverseSquads.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"), // 'owner' | 'member'
+    joinedAt: timestamp("joined_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("novaverse_squad_members_user_idx").on(t.userId),
+    uniqueIndex("novaverse_squad_members_squad_user_idx").on(t.squadId, t.userId),
+  ],
+);
+
+export const novaverseFriendships = pgTable(
+  "novaverse_friendships",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    requesterId: integer("requester_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addresseeId: integer("addressee_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 'pending' | 'accepted' | 'declined' */
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("novaverse_friendships_pair_idx").on(t.requesterId, t.addresseeId),
+    index("novaverse_friendships_addressee_idx").on(t.addresseeId, t.status),
+  ],
+);
+
+export const novaverseDuels = pgTable(
+  "novaverse_duels",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    challengerId: integer("challenger_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    opponentId: integer("opponent_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Real runner exercise slug — the server re-validates every submission. */
+    exerciseSlug: text("exercise_slug").notNull(),
+    /** 'pending' | 'active' | 'completed' | 'declined' | 'expired' */
+    status: text("status").notNull().default("pending"),
+    deadline: timestamp("deadline", { withTimezone: true, mode: "date" }).notNull(),
+    challengerPassedAt: timestamp("challenger_passed_at", { withTimezone: true, mode: "date" }),
+    opponentPassedAt: timestamp("opponent_passed_at", { withTimezone: true, mode: "date" }),
+    winnerId: integer("winner_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("novaverse_duels_challenger_idx").on(t.challengerId, t.status),
+    index("novaverse_duels_opponent_idx").on(t.opponentId, t.status),
+  ],
+);
+
+export const novaverseBossSteps = pgTable(
+  "novaverse_boss_steps",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bossKey: text("boss_key").notNull(),
+    stepKey: text("step_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_boss_steps_user_step_idx").on(t.userId, t.bossKey, t.stepKey)],
+);
+
+export const novaverseBlocks = pgTable(
+  "novaverse_blocks",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedUserId: integer("blocked_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("novaverse_blocks_pair_idx").on(t.userId, t.blockedUserId)],
+);
+
+export const novaverseReports = pgTable(
+  "novaverse_reports",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    reporterId: integer("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetUserId: integer("target_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(), // 'harassment' | 'cheating' | 'spam' | 'other'
+    details: text("details").notNull().default(""),
+    status: text("status").notNull().default("open"), // 'open' | 'reviewed' | 'dismissed'
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("novaverse_reports_target_idx").on(t.targetUserId, t.status)],
+);
+
+export type NovaVerseProfileRow = typeof novaverseProfiles.$inferSelect;
+export type NovaVerseXpEventRow = typeof novaverseXpEvents.$inferSelect;
+export type NovaVerseQuestClaimRow = typeof novaverseQuestClaims.$inferSelect;
+export type NovaVerseAchievementRow = typeof novaverseAchievements.$inferSelect;
+export type NovaVerseInventoryRow = typeof novaverseInventory.$inferSelect;
+export type NovaVerseSkillRow = typeof novaverseSkills.$inferSelect;
+export type NovaVerseLeagueEntryRow = typeof novaverseLeagueEntries.$inferSelect;
+export type NovaVerseSquadRow = typeof novaverseSquads.$inferSelect;
+export type NovaVerseSquadMemberRow = typeof novaverseSquadMembers.$inferSelect;
+export type NovaVerseFriendshipRow = typeof novaverseFriendships.$inferSelect;
+export type NovaVerseDuelRow = typeof novaverseDuels.$inferSelect;
+export type NovaVerseBossStepRow = typeof novaverseBossSteps.$inferSelect;
+export type NovaVerseBlockRow = typeof novaverseBlocks.$inferSelect;
+export type NovaVerseReportRow = typeof novaverseReports.$inferSelect;

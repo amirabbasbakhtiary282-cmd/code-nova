@@ -1,0 +1,210 @@
+/* NovaVerse — surface styles layered on top of the Soft Liquid Glass system.
+   Only additive classes scoped to `.novaverse`; no global token changes. */
+
+.novaverse {
+  --nv-glow: 0 0 0 1px hsl(var(--primary) / 0.18), 0 18px 45px -28px hsl(var(--primary) / 0.65);
+}
+
+/* ------------------------------- map ---------------------------------- */
+
+.nv-map {
+  position: relative;
+  min-height: 30rem;
+  border-radius: 2rem;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border) / 0.7);
+  background:
+    radial-gradient(120% 90% at 8% 10%, hsl(var(--primary) / 0.16), transparent 55%),
+    radial-gradient(80% 80% at 90% 20%, hsl(var(--secondary-accent) / 0.14), transparent 60%),
+    radial-gradient(90% 80% at 60% 95%, hsl(var(--info) / 0.12), transparent 60%),
+    hsl(var(--surface) / 0.55);
+  backdrop-filter: blur(18px);
+}
+
+.nv-map__paths {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nv-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 9.5rem;
+  text-align: center;
+  border-radius: 1.75rem;
+  padding: 0.6rem 0.5rem;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.nv-node__glyph {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1.4rem;
+  font-size: 1.5rem;
+  border: 1px solid hsl(var(--primary) / 0.3);
+  background: linear-gradient(160deg, hsl(var(--surface-elevated) / 0.9), hsl(var(--surface) / 0.75));
+  box-shadow: var(--nv-glow);
+}
+
+.nv-node__title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: hsl(var(--foreground));
+}
+
+.nv-node__meta {
+  font-size: 0.62rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.nv-node--locked .nv-node__glyph {
+  border-color: hsl(var(--border));
+  filter: grayscale(0.85);
+  box-shadow: none;
+  opacity: 0.75;
+}
+
+.nv-node--locked .nv-node__title,
+.nv-node--locked .nv-node__meta {
+  color: hsl(var(--muted-foreground) / 0.85);
+}
+
+.nv-node--cleared .nv-node__glyph {
+  border-color: hsl(var(--success) / 0.55);
+  box-shadow: 0 0 0 1px hsl(var(--success) / 0.35), 0 18px 40px -26px hsl(var(--success) / 0.8);
+}
+
+@media (hover: hover) {
+  a.nv-node:hover {
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+}
+
+/* ----------------------------- badges / xp ---------------------------- */
+
+.nv-xp-burst {
+  animation: nv-xp-float 2.4s ease-out forwards;
+}
+
+@keyframes nv-xp-float {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+}
+
+.nv-bar {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: hsl(var(--surface-elevated));
+  overflow: hidden;
+}
+
+.nv-bar__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--secondary-accent)));
+  transition: width 500ms ease;
+}
+
+.nv-rarity-common {
+  border-color: hsl(var(--border));
+}
+.nv-rarity-rare {
+  border-color: hsl(var(--info) / 0.55);
+}
+.nv-rarity-epic {
+  border-color: hsl(var(--secondary-accent) / 0.6);
+}
+.nv-rarity-legendary {
+  border-color: hsl(var(--warning) / 0.65);
+  box-shadow: 0 0 0 1px hsl(var(--warning) / 0.25);
+}
+.nv-rarity-secret {
+  border-color: hsl(var(--muted-foreground) / 0.5);
+  background-image: linear-gradient(135deg, hsl(var(--surface-elevated) / 0.6), hsl(var(--surface) / 0.9));
+}
+
+.nv-skill-connector {
+  width: 1px;
+  height: 1.25rem;
+  margin-inline: auto;
+  background: linear-gradient(to bottom, hsl(var(--primary) / 0.6), transparent);
+}
+
+.nv-podium {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .nv-podium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.nv-scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* --------------------------- reduced motion --------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-xp-burst {
+    animation: none;
+  }
+  .nv-bar__fill,
+  .nv-node {
+    transition: none;
+  }
+  a.nv-node:hover {
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ------------------------------- mobile -------------------------------- */
+
+@media (max-width: 767px) {
+  .nv-map {
+    min-height: 34rem;
+  }
+  .nv-node {
+    width: 6.4rem;
+    padding: 0.35rem 0.25rem;
+  }
+  .nv-node__glyph {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 1rem;
+    font-size: 1.1rem;
+  }
+  .nv-node__title {
+    font-size: 0.6rem;
+  }
+  .nv-node__meta {
+    font-size: 0.55rem;
+  }
+}

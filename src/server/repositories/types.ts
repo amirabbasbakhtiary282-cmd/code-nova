@@ -774,6 +774,294 @@ export interface CertificateRepository {
   revokeCertificate(id: number): Promise<boolean>;
 }
 
+/* ------------------------------ NovaVerse ------------------------------ */
+
+/**
+ * XP ledger sources. Only these strings are ever written, and each
+ * (user, source, sourceKey) triple is unique in the database — that is the
+ * core anti-double-award guarantee.
+ */
+export type NovaVerseXpSource =
+  | "lesson"
+  | "exercise"
+  | "quiz"
+  | "course"
+  | "boss_step"
+  | "boss"
+  | "quest"
+  | "duel"
+  | "season";
+
+export interface NovaVerseProfileRecord {
+  userId: number;
+  xpTotal: number;
+  coins: number;
+  seasonId: string;
+  shareProfile: boolean;
+  equippedTitle: string | null;
+  equippedFrame: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NovaVerseXpEventInput {
+  source: NovaVerseXpSource;
+  /** Stable, verified identity of the activity (lesson/exercise/quiz key). */
+  sourceKey: string;
+  xp: number;
+  coins: number;
+  skillKey?: string | null;
+  skillXp?: number;
+  createdAt?: Date;
+}
+
+export interface NovaVerseXpEventRecord {
+  id: number;
+  source: string;
+  sourceKey: string;
+  xp: number;
+  coins: number;
+  skillKey: string | null;
+  skillXp: number;
+  createdAt: Date;
+}
+
+export interface NovaVerseAwardResult {
+  /** XP actually written (0 when everything was a duplicate or the cap hit). */
+  awardedXp: number;
+  awardedCoins: number;
+  /** Number of newly inserted ledger rows. */
+  newEvents: number;
+  /** True when the daily ceiling reduced the reward. */
+  clampedByCap: boolean;
+  xpTotal: number;
+  coins: number;
+}
+
+export interface NovaVerseClaimRecord {
+  questKey: string;
+  periodKey: string;
+  xpAwarded: number;
+  coinsAwarded: number;
+  claimedAt: Date;
+}
+
+export interface NovaVerseInventoryRecord {
+  itemKey: string;
+  source: string;
+  acquiredAt: Date;
+}
+
+export interface NovaVerseSkillRecord {
+  skillKey: string;
+  xp: number;
+}
+
+export interface NovaVerseLeagueEntryRecord {
+  userId: number;
+  weekKey: string;
+  cohortKey: string;
+  tier: string;
+  joinedAt: Date;
+}
+
+export interface NovaVerseStandingRow {
+  userId: number;
+  name: string;
+  weeklyXp: number;
+  xpTotal: number;
+  shareProfile: boolean;
+  joinedAt: Date;
+}
+
+export interface NovaVerseSquadRecord {
+  id: number;
+  name: string;
+  code: string;
+  ownerId: number;
+  createdAt: Date;
+}
+
+export interface NovaVerseSquadMemberRow {
+  userId: number;
+  name: string;
+  role: string;
+  joinedAt: Date;
+  weeklyXp: number;
+}
+
+export interface NovaVerseFriendRow {
+  userId: number;
+  name: string;
+  since: Date;
+}
+
+export interface NovaVerseFriendRequestRow {
+  requesterId: number;
+  name: string;
+  createdAt: Date;
+}
+
+export interface NovaVerseDuelRecord {
+  id: number;
+  challengerId: number;
+  opponentId: number;
+  exerciseSlug: string;
+  status: string;
+  deadline: Date;
+  challengerPassedAt: Date | null;
+  opponentPassedAt: Date | null;
+  winnerId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NovaVerseBossStepRecord {
+  bossKey: string;
+  stepKey: string;
+  createdAt: Date;
+}
+
+export interface NovaVerseSourceCount {
+  source: string;
+  count: number;
+  xp: number;
+}
+
+export type NovaVerseJoinSquadResult =
+  | { ok: true; squadId: number }
+  | { ok: false; reason: "code_taken" | "already_member" | "full" | "not_found" };
+
+export interface NovaVerseRepository {
+  /** Creates the profile row on first use (idempotent) and returns it. */
+  ensureProfile(userId: number, seasonId: string): Promise<NovaVerseProfileRecord>;
+  getProfile(userId: number): Promise<NovaVerseProfileRecord | null>;
+  updateProfileSettings(
+    userId: number,
+    patch: {
+      shareProfile?: boolean;
+      equippedTitle?: string | null;
+      equippedFrame?: string | null;
+      seasonId?: string;
+    },
+  ): Promise<NovaVerseProfileRecord | null>;
+
+  /**
+   * Atomically appends ledger events, ignoring duplicates and enforcing the
+   * per-day XP/coin ceiling. This is the ONLY write path for XP.
+   */
+  awardXp(
+    userId: number,
+    events: NovaVerseXpEventInput[],
+    limits: { dayStart: Date; maxXp: number; maxCoins: number },
+  ): Promise<NovaVerseAwardResult>;
+
+  /** Lifetime XP + coins straight from the ledger (audit-friendly). */
+  getXpTotals(userId: number): Promise<{ xp: number; coins: number }>;
+  sumXpInRange(userId: number, start: Date, end: Date | null): Promise<{ xp: number; coins: number }>;
+  listXpEvents(userId: number, start: Date, end: Date | null, limit?: number): Promise<NovaVerseXpEventRecord[]>;
+  /** COUNT(*) + SUM(xp) grouped by source inside a range (quest progress). */
+  aggregateBySource(userId: number, start: Date, end: Date | null): Promise<NovaVerseSourceCount[]>;
+
+  listClaims(userId: number): Promise<NovaVerseClaimRecord[]>;
+  /** Inserts the claim; false when this period was already claimed. */
+  claimQuest(
+    userId: number,
+    input: { questKey: string; periodKey: string; xp: number; coins: number },
+  ): Promise<boolean>;
+
+  listUnlockedAchievements(userId: number): Promise<string[]>;
+  /** Inserts the unlock; false when it was already unlocked. */
+  unlockAchievement(userId: number, key: string): Promise<boolean>;
+
+  /**
+   * Atomic cosmetic purchase: deducts coins only when the balance covers the
+   * price and grants the item exactly once. If the item turns out to be owned
+   * already, the coins are refunded inside the same transaction.
+   */
+  purchaseItem(
+    userId: number,
+    itemKey: string,
+    price: number,
+    source: string,
+  ): Promise<"purchased" | "owned" | "insufficient">;
+
+  listInventory(userId: number): Promise<NovaVerseInventoryRecord[]>;
+  /** Grants an item; false when the user already owns it. */
+  grantItem(userId: number, itemKey: string, source: string): Promise<boolean>;
+
+  listSkills(userId: number): Promise<NovaVerseSkillRecord[]>;
+
+  getLeagueEntry(userId: number, weekKey: string): Promise<NovaVerseLeagueEntryRecord | null>;
+  /** Every cohort of one week matching `prefix`, with its member count. */
+  listLeagueCohorts(weekKey: string, prefix: string): Promise<Array<{ cohortKey: string; size: number }>>;
+  joinLeague(input: {
+    userId: number;
+    weekKey: string;
+    cohortKey: string;
+    tier: string;
+  }): Promise<NovaVerseLeagueEntryRecord>;
+  listLeagueStandings(cohortKey: string, start: Date, end: Date): Promise<NovaVerseStandingRow[]>;
+  /**
+   * Opt-in public leaderboard: only players whose profile has
+   * `share_profile = true` ever appear here.
+   */
+  listPublicLeaderboard(start: Date, end: Date, limit: number): Promise<NovaVerseStandingRow[]>;
+
+  findSquadByCode(code: string): Promise<NovaVerseSquadRecord | null>;
+  getSquadForUser(userId: number): Promise<NovaVerseSquadRecord | null>;
+  listSquadMembers(squadId: number, start: Date, end: Date): Promise<NovaVerseSquadMemberRow[]>;
+  createSquad(input: { ownerId: number; name: string; code: string }): Promise<NovaVerseJoinSquadResult>;
+  joinSquad(input: { squadId: number; userId: number; maxSize: number }): Promise<NovaVerseJoinSquadResult>;
+  leaveSquad(userId: number): Promise<boolean>;
+  /** Removes an empty/abandoned squad row (owner left). */
+  deleteSquad(squadId: number): Promise<void>;
+  countSquadMembers(squadId: number): Promise<number>;
+
+  createFriendRequest(requesterId: number, addresseeId: number): Promise<"created" | "existing" | "blocked" | "accepted">;
+  respondFriendRequest(addresseeId: number, requesterId: number, accept: boolean): Promise<boolean>;
+  listFriends(userId: number): Promise<NovaVerseFriendRow[]>;
+  listIncomingFriendRequests(userId: number): Promise<NovaVerseFriendRequestRow[]>;
+  areFriends(first: number, second: number): Promise<boolean>;
+  removeFriend(first: number, second: number): Promise<void>;
+  blockUser(userId: number, blockedUserId: number): Promise<void>;
+  unblockUser(userId: number, blockedUserId: number): Promise<void>;
+  listBlocked(userId: number): Promise<Array<{ userId: number; name: string }>>;
+  isBlocked(first: number, second: number): Promise<boolean>;
+  /** Exact-match lookup by username or email (never a fuzzy user directory). */
+  findUserByIdentifier(identifier: string): Promise<{ id: number; name: string } | null>;
+
+  createDuel(input: {
+    challengerId: number;
+    opponentId: number;
+    exerciseSlug: string;
+    deadline: Date;
+  }): Promise<NovaVerseDuelRecord>;
+  getDuel(id: number): Promise<NovaVerseDuelRecord | null>;
+  listDuels(userId: number, limit?: number): Promise<NovaVerseDuelRecord[]>;
+  updateDuel(
+    id: number,
+    patch: {
+      status?: string;
+      challengerPassedAt?: Date | null;
+      opponentPassedAt?: Date | null;
+      winnerId?: number | null;
+    },
+  ): Promise<void>;
+  countOpenDuels(userId: number): Promise<number>;
+
+  listBossSteps(userId: number): Promise<NovaVerseBossStepRecord[]>;
+  /** Records a verified boss step; false when it was already recorded. */
+  recordBossStep(userId: number, bossKey: string, stepKey: string): Promise<boolean>;
+
+  createReport(input: {
+    reporterId: number;
+    targetUserId: number;
+    reason: string;
+    details: string;
+  }): Promise<void>;
+}
+
 export interface AppRepositories {
   users: UserRepository;
   progress: ProgressRepository;
@@ -791,6 +1079,7 @@ export interface AppRepositories {
   search: SearchRepository;
   projects: ProjectRepository;
   certificates: CertificateRepository;
+  novaverse: NovaVerseRepository;
 }
 
 /* ---------- Admin course management (Phase 1, Stage "courses") ---------- */

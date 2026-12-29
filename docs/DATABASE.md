@@ -46,13 +46,30 @@ src/server/repositories/index.ts    ← تنها نقطه انتخاب درای�
 | `scripts/import-sqlite-to-postgres.ts` | import ایمن داده قدیمی (dry-run پیش‌فرض) |
 | `src/app/api/health` | probe عملیاتی |
 
-## مدل‌ها (۲۲ جدول، ۱:۱ با اسکیمای SQLite قبلی)
+## مدل‌ها (۴۲ جدول؛ ۲۲ جدول پایه + ۲۰ جدول ماژول‌های بعدی)
 
 `users`, `user_roles`, `courses`, `lessons`, `exercises`, `enrollments`,
 `lesson_progress`, `submissions`, `quiz_attempts`, `submission_history`,
 `lesson_notes`, `lesson_bookmarks`, `audit_logs`, `content_revisions`,
 `site_settings`, `blog_profiles`, `blog_follows`, `blog_posts`,
 `blog_post_likes`, `blog_comments`, `blog_reports`, `notifications`
+
+یادداشت NovaVerse (۲۰۲۶-۱۲-۲۹، migration `0010_novaverse`):
+- ۱۴ جدول نو: `novaverse_profiles`, `novaverse_xp_events`, `novaverse_skills`,
+  `novaverse_quest_claims`, `novaverse_achievements`, `novaverse_inventory`,
+  `novaverse_league_entries`, `novaverse_boss_steps`, `novaverse_squads`,
+  `novaverse_squad_members`, `novaverse_friendships`, `novaverse_blocks`,
+  `novaverse_duels`, `novaverse_reports` — همه با `ON DELETE cascade` از `users`.
+- `novaverse_xp_events` تنها مسیر نوشتن XP است و روی
+  `(user_id, source, source_key)` یونیک است؛ `novaverse_profiles` مجموع
+  `xp_total`/`coins` را نگه می‌دارد (projection از همان رویدادها).
+- ایندکس‌های کلیدی: `novaverse_xp_events_user_source_idx` (یکتا)،
+  `novaverse_quest_claims_user_quest_period_idx` (یکتا)،
+  `novaverse_achievements_user_key_idx` (یکتا)،
+  `novaverse_inventory_user_item_idx` (یکتا)،
+  `novaverse_boss_steps_user_step_idx` (یکتا)،
+  `novaverse_squads_code_unique`، `novaverse_league_entries_user_week_idx`.
+- جزئیات قواعد و API: `docs/NOVAVERSE.md`.
 
 تغییرهای مرحله‌ی مدیریت محتوا (۲۰۲۶-۱۲-۲۸):
 - `lessons.status` و `exercises.status` (`published` پیش‌فرض؛ `draft` برای

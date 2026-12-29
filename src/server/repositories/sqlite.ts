@@ -47,6 +47,7 @@ import type {
 } from "./types";
 
 import { RepositoryNotFoundError, RepositoryUnsupportedError } from "./errors";
+import { createUnsupportedNovaVerseRepository } from "./unsupported-novaverse";
 import { createSqliteBlogRepository } from "./sqlite-blog";
 import { createSqliteLearningRepository, createSqliteSearchRepository } from "./sqlite-learning";
 import { createSqliteCertificateRepository, createSqliteProjectRepository } from "./sqlite-projects";
@@ -1033,6 +1034,7 @@ export function createSqliteRepositories(): AppRepositories {
     blog: createSqliteBlogRepository(),
     learning: createSqliteLearningRepository(),
     search: createSqliteSearchRepository(),
+    novaverse: createUnsupportedNovaVerseRepository(),
     projects: createSqliteProjectRepository(),
     certificates: createSqliteCertificateRepository(),
   };
