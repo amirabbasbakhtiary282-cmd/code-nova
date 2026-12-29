@@ -1,6 +1,12 @@
 import { ARTICLES_PART_1 } from "./articles-part-1";
 import { ARTICLES_PART_2 } from "./articles-part-2";
 import { ARTICLES_PART_3 } from "./articles-part-3";
+import { ARTICLES_PART_4 } from "./articles-part-4";
+import { ARTICLES_PART_5 } from "./articles-part-5";
+import { ARTICLES_PART_6 } from "./articles-part-6";
+import { ARTICLES_PART_7 } from "./articles-part-7";
+import { ARTICLES_PART_8 } from "./articles-part-8";
+import { ARTICLES_PART_9 } from "./articles-part-9";
 import { BLOG_CATEGORY_SLUGS, type BlogArticle } from "./types";
 
 export * from "./types";
@@ -10,6 +16,12 @@ export const BLOG_ARTICLES: readonly BlogArticle[] = [
   ...ARTICLES_PART_1,
   ...ARTICLES_PART_2,
   ...ARTICLES_PART_3,
+  ...ARTICLES_PART_4,
+  ...ARTICLES_PART_5,
+  ...ARTICLES_PART_6,
+  ...ARTICLES_PART_7,
+  ...ARTICLES_PART_8,
+  ...ARTICLES_PART_9,
 ].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
 export function getBlogArticleBySlug(slug: string): BlogArticle | undefined {

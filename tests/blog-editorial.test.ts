@@ -1,4 +1,4 @@
-// Nova Blog editorial (media) seed: 25 sourced Persian articles, seeded as
+// Nova Blog editorial (media) seed: 61 sourced Persian articles, seeded as
 // published `kind='editorial'` posts distinct from community writing.
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -24,9 +24,9 @@ beforeAll(async () => {
 });
 
 describe("editorial content invariants", () => {
-  it("has exactly 25 articles with unique slugs", () => {
-    expect(BLOG_ARTICLES).toHaveLength(25);
-    expect(new Set(BLOG_ARTICLES.map((a) => a.slug)).size).toBe(25);
+  it("has exactly 61 articles with unique slugs", () => {
+    expect(BLOG_ARTICLES).toHaveLength(61);
+    expect(new Set(BLOG_ARTICLES.map((a) => a.slug)).size).toBe(61);
   });
 
   it("every article is complete: excerpt, structured body, tags, sources, cover", () => {
@@ -74,9 +74,10 @@ describe("editorial content invariants", () => {
 });
 
 describe("seeded editorial posts in the database", () => {
-  it("seeds 25 published editorial posts under the newsroom author", async () => {
-    const editorial = await repos.blog.listFeed({ feed: "latest", viewerId: null, page: 1, pageSize: 50, kind: "editorial" });
-    expect(editorial.total).toBe(25);
+  it("seeds 61 published editorial posts under the newsroom author", async () => {
+    const editorial = await repos.blog.listFeed({ feed: "latest", viewerId: null, page: 1, pageSize: 100, kind: "editorial" });
+    expect(editorial.total).toBe(61);
+    expect(editorial.items).toHaveLength(61);
     expect(new Set(editorial.items.map((p) => p.author.username))).toEqual(new Set([EDITORIAL_AUTHOR.username]));
     for (const item of editorial.items) {
       expect(item.kind).toBe("editorial");
