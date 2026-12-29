@@ -86,6 +86,9 @@
 - `src/app/profile/profile-client.tsx` — کارت حساب و امنیت
 - `tests/content-studio.test.ts`, `tests/admin-permissions.test.ts` — پوشش
   چرخه کامل، رد انتشار مستقیم پیش‌نویس، تفکیک tierها، ماتریس مجوز
+- `e2e/admin-content.spec.ts` — سناریوی E2E به‌روزرسانی شد تا کل چرخه
+  (ارسال بازبینی → تأیید → انتشار → لغو انتشار) را در مرورگر واقعی بسنجد؛
+  پس از این به‌روزرسانی، جاب E2E در CI دوباره سبز شد.
 - `package.json`/`package-lock.json` — overrideها
 
 ## ۵. ماتریس وضعیت قابلیت‌ها (پس از این جلسه)

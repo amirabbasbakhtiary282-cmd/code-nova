@@ -26,7 +26,7 @@ async function adminContext(browser: Browser): Promise<{ context: BrowserContext
 }
 
 test.describe("admin content studio", () => {
-  test("a draft lesson becomes visible only while published", async ({ browser }) => {
+  test("a lesson walks draft → review → approved → published and only then becomes public", async ({ browser }) => {
     const admin = await adminContext(browser);
     const slug = unique();
     const title = `درس آزمایشی ${slug.slice(-6)}`;
@@ -47,7 +47,30 @@ test.describe("admin content studio", () => {
       const hiddenResponse = await admin.page.goto(`/learn/html-basics/${slug}`);
       expect(hiddenResponse?.status()).toBe(404);
 
-      // Publish from the editor page with confirmation.
+      // Lifecycle step 1: submit for review (draft → in_review). Publishing
+      // straight from draft is not offered in the UI and is rejected server-side.
+      await admin.page.goto(`/admin/content/lessons/html-basics/${slug}`);
+      await expect(admin.page.getByRole("button", { name: "انتشار درس" })).toHaveCount(0);
+      await admin.page.getByRole("button", { name: "ارسال درس برای بازبینی" }).first().click();
+      const submitDialog = admin.page.getByRole("dialog", { name: "ارسال درس برای بازبینی" });
+      await expect(submitDialog).toBeVisible();
+      await submitDialog.getByRole("button", { name: "ارسال برای بازبینی", exact: true }).click();
+      await expect(admin.page.getByRole("status").filter({ hasText: "برای بازبینی ارسال شد" })).toBeVisible({ timeout: 15_000 });
+      // Still hidden while in review.
+      const inReview = await admin.page.goto(`/learn/html-basics/${slug}`);
+      expect(inReview?.status()).toBe(404);
+
+      // Lifecycle step 2: reviewer approves (in_review → approved). Still hidden.
+      await admin.page.goto(`/admin/content/lessons/html-basics/${slug}`);
+      await admin.page.getByRole("button", { name: "تأیید درس" }).first().click();
+      const approveDialog = admin.page.getByRole("dialog", { name: "تأیید درس" });
+      await expect(approveDialog).toBeVisible();
+      await approveDialog.getByRole("button", { name: "تأیید", exact: true }).click();
+      await expect(admin.page.getByRole("status").filter({ hasText: "درس تأیید شد" })).toBeVisible({ timeout: 15_000 });
+      const approved = await admin.page.goto(`/learn/html-basics/${slug}`);
+      expect(approved?.status()).toBe(404);
+
+      // Lifecycle step 3: publish (approved → published) with confirmation.
       await admin.page.goto(`/admin/content/lessons/html-basics/${slug}`);
       await admin.page.getByRole("button", { name: "انتشار درس" }).first().click();
       const dialog = admin.page.getByRole("dialog", { name: "انتشار درس" });
