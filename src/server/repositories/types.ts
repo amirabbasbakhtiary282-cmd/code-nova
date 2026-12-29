@@ -65,8 +65,6 @@ export interface UserRecord {
   /** Normalized login username, or NULL when the account logs in by email only. */
   username: string | null;
   passwordHash: string;
-  /** True until the first successful password change (provisioned Super Admin). */
-  mustChangePassword: boolean;
   /** NULL = account enabled; a timestamp marks when an admin disabled it. */
   disabledAt: Date | null;
   createdAt: Date;
@@ -85,8 +83,6 @@ export interface UserRepository {
     passwordHash: string;
     /** Optional normalized username; defaults to null (email-only login). */
     username?: string | null;
-    /** Defaults to false; only env provisioning of the Super Admin sets true. */
-    mustChangePassword?: boolean;
   }): Promise<UserRecord>;
   findByEmail(email: string): Promise<UserRecord | null>;
   /** Lookup by normalized username (callers may pass any casing). */
@@ -98,15 +94,8 @@ export interface UserRepository {
    * Used only by the server-side env provisioning of the Super Admin.
    */
   setUsername(userId: number, username: string): Promise<boolean>;
-  /**
-   * Replaces the password hash. Clears mustChangePassword unless
-   * options.mustChangePassword is explicitly true (provisioning reset).
-   */
-  updatePasswordHash(
-    userId: number,
-    passwordHash: string,
-    options?: { mustChangePassword?: boolean },
-  ): Promise<void>;
+  /** Replaces the password hash (bcrypt). Never touches any other account data. */
+  updatePasswordHash(userId: number, passwordHash: string): Promise<void>;
 }
 
 export interface NewQuizAttempt {

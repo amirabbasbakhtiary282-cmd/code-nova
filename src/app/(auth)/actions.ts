@@ -2,7 +2,7 @@
 
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
-import { auth, signIn, signOut } from "@/auth";
+import { auth, signIn } from "@/auth";
 import {
   changePassword,
   PasswordChangeError,
@@ -23,6 +23,7 @@ async function rateLimited(kind: "register" | "login"): Promise<boolean> {
 
 export interface AuthFormState {
   error?: string;
+  success?: string;
 }
 
 export async function loginAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -73,7 +74,7 @@ export async function registerAction(_prev: AuthFormState, formData: FormData): 
 
   // Auto-login after successful registration.
   try {
-    await signIn("credentials", { email, password, redirectTo: "/dashboard" });
+    await signIn("credentials", { identifier: email, password, redirectTo: "/dashboard" });
   } catch (error) {
     if (error instanceof AuthError) {
       return { error: "ثبت‌نام موفق بود؛ اکنون وارد شو." };
@@ -84,11 +85,17 @@ export async function registerAction(_prev: AuthFormState, formData: FormData): 
 }
 
 /**
- * Password change for the signed-in user (the forced first login of the
- * provisioned Super Admin lands here). The current password is verified
- * server-side with bcrypt; on success the session is ended so the next
- * sign-in issues a JWT without the mustChangePassword flag, and the login
- * page confirms the change.
+ * Voluntary password change for the signed-in user (any account, including
+ * the Super Admin, from the /change-password page). The current password
+ * is verified server-side with bcrypt.
+ *
+ * On success this returns a success state and KEEPS the session: ending
+ * the session from inside the action was the fragile part of the old
+ * forced-change flow — a signOut() failure there (e.g. secure-cookie
+ * clearing behind the TLS-terminating proxy) escaped the try/catch below
+ * and surfaced as an unhandled 500 after the password had already been
+ * changed in the database. There is no token flag to refresh anymore, so
+ * nothing needs the re-login round-trip.
  */
 export async function changePasswordAction(
   _prev: AuthFormState,
@@ -124,7 +131,5 @@ export async function changePasswordAction(
     return { error: "خطا در تغییر رمز عبور. دوباره تلاش کن." };
   }
 
-  // Throws a redirect to the login page — it must propagate.
-  await signOut({ redirectTo: "/login?passwordChanged=1" });
-  return {};
+  return { success: "رمز عبور تغییر کرد." };
 }

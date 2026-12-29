@@ -1,18 +1,16 @@
 // Dedicated Super Admin login + permanent «پنل مدیریت» nav link, in a real
 // browser against the disposable E2E database (scripts/e2e-seed.ts creates
-// the provisioned-style Super Admin: username login, super_admin role,
-// forced first-login password change pending — plus an ordinary learner).
-//
-// The stateful flow (forced password change) lives in ONE test so parallel
-// workers cannot race it; that test is retry-safe: on a retry the initial
-// password no longer works, so it falls back to the already-changed one.
+// the provisioned-style Super Admin: username login + super_admin role,
+// usable immediately — there is NO forced password change). Also covers the
+// voluntary signed-in password change on a freshly registered account so
+// no shared seeded credential is ever mutated across parallel workers.
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { waitForFormHydration } from "./support/hydration";
 import {
   E2E_NORMAL_USER_EMAIL,
   E2E_NORMAL_USER_PASSWORD,
   E2E_SUPER_ADMIN_EMAIL,
-  E2E_SUPER_ADMIN_NEW_PASSWORD,
   E2E_SUPER_ADMIN_PASSWORD,
   E2E_SUPER_ADMIN_USERNAME,
 } from "./support/e2e-admin";
@@ -27,39 +25,25 @@ async function login(page: Page, identifier: string, password: string) {
   await page.getByRole("button", { name: "ورود", exact: true }).click();
 }
 
-test("super admin: wrong password, forced change, permanent panel link, logout, email login", async ({ page }) => {
+async function logout(page: Page) {
+  await page.getByRole("button", { name: "خروج" }).first().click();
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe("/");
+}
+
+test("super admin: username login goes straight to the dashboard, panel link persists, logout removes it", async ({ page }) => {
   // Wrong password → suitable Persian error, no panel link.
   await login(page, E2E_SUPER_ADMIN_USERNAME, "definitely-wrong-password");
   await expect(page.getByText("نام کاربری یا ایمیل یا رمز عبور اشتباه است.")).toBeVisible({ timeout: 15_000 });
   await expect(adminLink(page)).toHaveCount(0);
 
-  // Username + initial password. First run: forced to /change-password.
-  // Retry (already changed): initial fails, fall back to the new password.
+  // Username + password → dashboard directly. No forced change-password
+  // redirect, no redirect loop.
   await login(page, E2E_SUPER_ADMIN_USERNAME, E2E_SUPER_ADMIN_PASSWORD);
-  const landed = await page
-    .waitForURL(/\/(change-password|dashboard)/, { timeout: 20_000 })
-    .then(() => "ok" as const)
-    .catch(() => "failed" as const);
-
-  if (landed === "failed") {
-    await login(page, E2E_SUPER_ADMIN_USERNAME, E2E_SUPER_ADMIN_NEW_PASSWORD);
-  } else if (page.url().includes("/change-password")) {
-    // While the change is pending there is no admin access and no panel link.
-    await expect(adminLink(page)).toHaveCount(0);
-    await waitForFormHydration(page);
-    await page.getByLabel("رمز عبور فعلی", { exact: true }).fill(E2E_SUPER_ADMIN_PASSWORD);
-    await page.getByLabel("رمز عبور جدید", { exact: true }).fill(E2E_SUPER_ADMIN_NEW_PASSWORD);
-    await page.getByLabel("تکرار رمز عبور جدید", { exact: true }).fill(E2E_SUPER_ADMIN_NEW_PASSWORD);
-    await page.getByRole("button", { name: "تغییر رمز عبور", exact: true }).click();
-    await expect(page).toHaveURL(/passwordChanged=1/, { timeout: 20_000 });
-    await expect(page.getByText("رمز عبور تغییر کرد")).toBeVisible();
-
-    await login(page, E2E_SUPER_ADMIN_USERNAME, E2E_SUPER_ADMIN_NEW_PASSWORD);
-  }
-
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page).not.toHaveURL(/change-password/);
 
-  // Desktop nav link appears and points at /admin.
+  // Desktop nav link appears (also after the soft login navigation) and
+  // points at /admin.
   await expect(adminLink(page)).toBeVisible();
   await expect(adminLink(page)).toHaveAttribute("href", "/admin");
 
@@ -74,6 +58,11 @@ test("super admin: wrong password, forced change, permanent panel link, logout, 
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.locator('aside[aria-label="ناوبری پنل مدیریت"]')).toBeVisible();
 
+  // Other allowed pages stay reachable without any password-change detour.
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(adminLink(page)).toBeVisible();
+
   // Mobile drawer shows the same link.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "باز کردن منو" }).click();
@@ -81,20 +70,55 @@ test("super admin: wrong password, forced change, permanent panel link, logout, 
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // Logout removes the link immediately (full reload to home).
-  await page.getByRole("button", { name: "خروج" }).first().click();
-  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe("/");
+  // Logout removes the link immediately (full reload to home) and direct
+  // /admin access bounces to login.
+  await logout(page);
   await expect(adminLink(page)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ورود", exact: true })).toBeVisible();
-
-  // Direct /admin after logout bounces to login.
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login/);
 
-  // Email login with the changed password brings the link back.
-  await login(page, E2E_SUPER_ADMIN_EMAIL, E2E_SUPER_ADMIN_NEW_PASSWORD);
+  // Email login with the same password brings the link back.
+  await login(page, E2E_SUPER_ADMIN_EMAIL, E2E_SUPER_ADMIN_PASSWORD);
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
   await expect(adminLink(page)).toBeVisible();
+});
+
+test("voluntary password change works for a signed-in user and rotates the credential", async ({ page }) => {
+  const email = `e2e-pwchange-${randomUUID()}@example.invalid`;
+  const oldPassword = "e2e-old-password-1";
+  const newPassword = "e2e-new-password-2";
+
+  await page.goto("/register");
+  await waitForFormHydration(page);
+  await page.getByLabel("نام", { exact: true }).fill("کاربر تغییر رمز");
+  await page.getByLabel("ایمیل", { exact: true }).fill(email);
+  await page.getByLabel("رمز عبور", { exact: true }).fill(oldPassword);
+  await page.getByRole("button", { name: "ساخت حساب و ورود" }).click();
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+
+  // Wrong current password → understandable Persian error, session intact.
+  await page.goto("/change-password");
+  await waitForFormHydration(page);
+  await page.getByLabel("رمز عبور فعلی", { exact: true }).fill("not-the-current-password");
+  await page.getByLabel("رمز عبور جدید", { exact: true }).fill(newPassword);
+  await page.getByLabel("تکرار رمز عبور جدید", { exact: true }).fill(newPassword);
+  await page.getByRole("button", { name: "تغییر رمز عبور", exact: true }).click();
+  await expect(page.getByText("رمز عبور فعلی درست نیست.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "خروج" }).first()).toBeVisible();
+
+  // Correct current password → success message, still signed in.
+  await page.getByLabel("رمز عبور فعلی", { exact: true }).fill(oldPassword);
+  await page.getByRole("button", { name: "تغییر رمز عبور", exact: true }).click();
+  await expect(page.getByText("رمز عبور تغییر کرد.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "خروج" }).first()).toBeVisible();
+
+  // Old password no longer works; the new one does.
+  await logout(page);
+  await login(page, email, oldPassword);
+  await expect(page.getByText("نام کاربری یا ایمیل یا رمز عبور اشتباه است.")).toBeVisible({ timeout: 15_000 });
+  await login(page, email, newPassword);
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
 });
 
 test("normal user: no panel link on desktop or mobile, /admin and admin API denied server-side", async ({ page }) => {

@@ -12,16 +12,14 @@
 //   instead of silently escalating that account — the operator must pick
 //   the designated admin email deliberately.
 // - If the account was already provisioned (stored username matches), a
-//   re-run is idempotent: it ensures the super_admin role and username, and
-//   only resets the password back to the env initial value while
-//   mustChangePassword is still pending (the recovery path for an initial
-//   password that was never used). Once the password has been changed, a
-//   re-run never overwrites it.
+//   re-run is idempotent: it only ensures the super_admin role. It NEVER
+//   touches the stored password — rotating it is the signed-in admin's own
+//   voluntary /change-password action, not a provisioning side effect.
 //
 // The initial password exists in plaintext only in the server environment;
-// at rest it is a bcrypt hash (cost 10, same as registration), and the
-// account is flagged mustChangePassword so the first login is forced to
-// replace it. Authentication afterwards is the ordinary Credentials flow:
+// at rest it is a bcrypt hash (cost 10, same as registration). There is no
+// forced-change state: the account can use the panel immediately after
+// creation. Authentication afterwards is the ordinary Credentials flow:
 // username or email + password, bcrypt-verified, roles read from
 // user_roles. The username itself never confers the super_admin role.
 import { hash } from "bcryptjs";
@@ -42,7 +40,6 @@ export interface ProvisionResult {
   userId: number;
   username: string;
   email: string;
-  mustChangePassword: boolean;
 }
 
 export type SuperAdminEnv = Record<string, string | undefined>;
@@ -91,7 +88,6 @@ export async function provisionSuperAdminFromEnv(
       email,
       username,
       passwordHash,
-      mustChangePassword: true,
     });
     await repos.roles.grantRole(user.id, SUPER_ADMIN_ROLE);
     await repos.audit.log(user.id, "admin.provision", { mode: "created" });
@@ -100,7 +96,6 @@ export async function provisionSuperAdminFromEnv(
       userId: user.id,
       username,
       email,
-      mustChangePassword: true,
     };
   }
 
@@ -117,16 +112,9 @@ export async function provisionSuperAdminFromEnv(
     throw new ProvisionError("ایمیل حساب provisioning‌شده با ADMIN_EMAIL نمی‌خواند؛ provisioning متوقف شد.");
   }
 
+  // Idempotent re-run: ensure the role only. The password is never reset
+  // here — an existing admin keeps exactly the credentials they already use.
   await repos.roles.grantRole(existing.id, SUPER_ADMIN_ROLE);
-
-  let mustChangePassword = existing.mustChangePassword ?? false;
-  if (mustChangePassword) {
-    // First login never happened (or never completed): resetting to the env
-    // initial password is the operator's recovery path. The flag stays set,
-    // so the next login is still forced to change it.
-    const passwordHash = await hash(password, BCRYPT_ROUNDS);
-    await repos.users.updatePasswordHash(existing.id, passwordHash, { mustChangePassword: true });
-  }
   await repos.audit.log(existing.id, "admin.provision", { mode: "existing" });
 
   return {
@@ -134,6 +122,5 @@ export async function provisionSuperAdminFromEnv(
     userId: existing.id,
     username,
     email,
-    mustChangePassword,
   };
 }

@@ -116,7 +116,6 @@ const usersRepo: UserRepository = {
         email: input.email,
         username: input.username?.trim().toLowerCase() || null,
         passwordHash: input.passwordHash,
-        mustChangePassword: input.mustChangePassword ?? false,
       })
       .run();
     const id = Number(result.lastInsertRowid);
@@ -161,10 +160,10 @@ const usersRepo: UserRepository = {
     return true;
   },
 
-  async updatePasswordHash(userId, passwordHash, options) {
+  async updatePasswordHash(userId, passwordHash) {
     getDb()
       .update(schema.users)
-      .set({ passwordHash, mustChangePassword: options?.mustChangePassword ?? false })
+      .set({ passwordHash })
       .where(eq(schema.users.id, userId))
       .run();
   },
@@ -223,7 +222,6 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     email: row.email,
     username: row.username ?? null,
     passwordHash: row.passwordHash,
-    mustChangePassword: row.mustChangePassword ?? false,
     disabledAt: row.disabledAt ?? null,
     createdAt: row.createdAt,
   };

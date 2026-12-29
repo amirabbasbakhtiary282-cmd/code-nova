@@ -6,8 +6,8 @@
 //   npm run admin:provision
 //
 // The initial password is never printed, logged or stored in plaintext —
-// only its bcrypt hash reaches the database, and the account stays flagged
-// mustChangePassword until the first login replaces it. See
+// only its bcrypt hash reaches the database. Re-running never resets an
+// existing admin's password. See
 // src/server/services/admin-provision.ts for the safety rules (in
 // particular: an existing ordinary account is never silently promoted).
 import { ProvisionError, provisionSuperAdminFromEnv } from "../src/server/services/admin-provision";
@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   const result = await provisionSuperAdminFromEnv();
   console.log(
     `[provision-admin] Super Admin ready: status=${result.status} user_id=${result.userId} ` +
-      `username=${result.username} email=${result.email} must_change_password=${result.mustChangePassword}`,
+      `username=${result.username} email=${result.email}`,
   );
 }
 

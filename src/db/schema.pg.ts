@@ -27,10 +27,10 @@ export const users = pgTable("users", {
   // comes from user_roles after a successful bcrypt check.
   username: text("username").unique(),
   passwordHash: text("password_hash").notNull(),
-  // True only for the provisioned Super Admin until the first successful
-  // password change. While true, page navigation is forced to
-  // /change-password and admin access is denied (defense in depth: the edge
-  // proxy reads the flag from the JWT, the server re-reads it from the DB).
+  // LEGACY column from the removed forced-first-login-password-change
+  // feature. Application code no longer reads or writes it; it is kept in
+  // the schema (no migration in the removal PR) so existing databases stay
+  // compatible. Drop it in a future migration.
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   // NULL = the account is enabled (default for every existing row). A
   // timestamp marks when an admin disabled the account; clearing it re-enables.

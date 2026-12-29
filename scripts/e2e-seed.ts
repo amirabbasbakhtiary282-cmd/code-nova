@@ -64,14 +64,13 @@ async function main() {
     passwordHash: await hash(E2E_NORMAL_USER_PASSWORD, 10),
   });
 
-  // Super Admin analogue of the env-provisioned account: username login,
-  // super_admin role, and the forced first-login password change pending.
+  // Super Admin analogue of the env-provisioned account: username login and
+  // the super_admin role, usable immediately (no forced password change).
   const superAdmin = await repos.users.createUser({
     name: "مدیر ارشد آزمایشی",
     email: E2E_SUPER_ADMIN_EMAIL,
     username: E2E_SUPER_ADMIN_USERNAME,
     passwordHash: await hash(E2E_SUPER_ADMIN_PASSWORD, 10),
-    mustChangePassword: true,
   });
   await db
     .insert(schema.userRoles)

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, Search } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Brand } from "./brand";
@@ -29,9 +29,30 @@ export function Header({ canAccessAdmin = false }: { canAccessAdmin?: boolean })
   const isAuthenticated = status === "authenticated" && Boolean(session?.user);
   const closeMenu = useCallback(() => setOpen(false), []);
 
+  // canAccessAdmin is a server-rendered layout prop. A soft navigation
+  // (e.g. right after the login server action redirects) reuses the layout
+  // rendered for the previous page, so the prop can be stale-false while
+  // the server would now allow the panel. Refresh once per signed-in user
+  // when the session appears but the prop is still false; the ref guard
+  // prevents refresh loops for ordinary users (prop correctly stays false).
+  const router = useRouter();
+  const refreshedForUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (
+      status === "authenticated" &&
+      userId &&
+      !canAccessAdmin &&
+      refreshedForUserRef.current !== userId
+    ) {
+      refreshedForUserRef.current = userId;
+      router.refresh();
+    }
+  }, [status, session?.user?.id, canAccessAdmin, router]);
+
   // «پنل مدیریت» (→ /admin) appears only when the server decided this
-  // session may administer (fresh DB roles + no pending forced password
-  // change). It is part of navItems, so desktop and mobile stay in sync,
+  // session may administer (fresh DB roles). It is part of navItems, so
+  // desktop and mobile stay in sync,
   // and it vanishes on the full reload that follows sign-out.
   const navItems = useMemo(
     () => (isAuthenticated
