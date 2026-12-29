@@ -40,7 +40,12 @@ import type { Pool, PoolConfig } from "pg";
 import type { PGlite } from "@electric-sql/pglite";
 import type { AppPgDatabase } from "./pg-types";
 import * as schema from "./schema.pg";
-import { seedPostgresContent, type SeedCounts } from "./seed.pg";
+import {
+  countPublishedEditorialPosts,
+  seedBlogEditorialPosts,
+  seedPostgresContent,
+  type SeedCounts,
+} from "./seed.pg";
 
 export type DbDriver = "postgres" | "pglite" | "sqlite";
 
@@ -414,6 +419,21 @@ export async function seedPgDatabase(runtime?: PgRuntime): Promise<SeedCounts> {
   const counts = await seedPostgresContent(rt.db);
   rt.seeded = counts;
   return counts;
+}
+
+export type BlogSeedCounts = { blogArticles: number; publishedEditorial: number };
+
+/**
+ * Blog-only seed: ensures the editorial author/profile and upserts every
+ * Nova Blog editorial article as published (idempotent by slug). Deliberately
+ * does NOT mark the runtime as fully seeded — courses/lessons/exercises are
+ * untouched and remain the full seed's job.
+ */
+export async function seedPgBlogDatabase(runtime?: PgRuntime): Promise<BlogSeedCounts> {
+  const rt = runtime ?? (await connect());
+  const blogArticles = await seedBlogEditorialPosts(rt.db);
+  const publishedEditorial = await countPublishedEditorialPosts(rt.db);
+  return { blogArticles, publishedEditorial };
 }
 
 async function prepareRuntime(): Promise<PgRuntime> {

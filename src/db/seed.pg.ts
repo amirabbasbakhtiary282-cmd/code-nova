@@ -5,7 +5,7 @@
 //
 // Port of ./seed.ts (SQLite): identical values and identical conflict targets,
 // with the synchronous better-sqlite3 calls replaced by awaited Postgres calls.
-import { eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { courses as contentCourses } from "@/content/courses/courses";
 import { exercisesOf, lessonExercises, lessonsByCourse } from "@/content/courses";
 import { BLOG_ARTICLES, EDITORIAL_AUTHOR } from "@/content/blog-articles";
@@ -161,6 +161,27 @@ export async function seedPostgresContent(db: AppPgDatabase): Promise<SeedCounts
     counts.exercises += 1;
   }
 
+  counts.blogArticles = await seedBlogEditorialPosts(db);
+
+  return counts;
+}
+
+/**
+ * Upserts ONLY the Nova Blog editorial content: the seeded newsroom author
+ * identity, its blog profile, and every article in BLOG_ARTICLES.
+ *
+ * Idempotent by stable slug. On conflict it refreshes content fields only —
+ * never `status`, like/comment counters or any moderation-owned data — so an
+ * article a moderator hid stays hidden and engagement counts survive a
+ * re-seed. New articles are inserted as `status: "published"`,
+ * `kind: "editorial"`. Touches no course/lesson/exercise/progress/user data
+ * beyond ensuring the editorial author row itself.
+ *
+ * Returns the number of editorial articles upserted.
+ */
+export async function seedBlogEditorialPosts(db: AppPgDatabase): Promise<number> {
+  let blogArticles = 0;
+
   // --- Nova Blog editorial (media) articles -----------------------------------
   // Seeded newsroom content, upserted by slug like the course catalog. The
   // seeded author is a system identity (non-loginable, see hash above).
@@ -225,9 +246,18 @@ export async function seedPostgresContent(db: AppPgDatabase): Promise<SeedCounts
             publishedAt: new Date(`${article.publishedAt}T09:00:00Z`),
           },
         });
-      counts.blogArticles += 1;
+      blogArticles += 1;
     }
   }
 
-  return counts;
+  return blogArticles;
+}
+
+/** Number of editorial posts currently published (read-only count). */
+export async function countPublishedEditorialPosts(db: AppPgDatabase): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(schema.blogPosts)
+    .where(and(eq(schema.blogPosts.kind, "editorial"), eq(schema.blogPosts.status, "published")));
+  return row?.value ?? 0;
 }
