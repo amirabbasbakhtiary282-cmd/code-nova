@@ -124,6 +124,9 @@ jobs:
       - name: Apply migrations (drizzle-pg/)
         run: npm run db:migrate
 
+      - name: Verify schema integrity (read-only)
+        run: npm run db:verify
+
       - name: Verify migrations (read-only)
         run: npm run db:status
 
@@ -138,6 +141,7 @@ jobs:
             echo ""
             echo "- secrets verified (values never printed)"
             echo "- migrations applied from \`drizzle-pg/\` (\`db:migrate\`)"
+            echo "- schema integrity verified read-only (\`db:verify\`)"
             echo "- migration state verified read-only (\`db:status\`)"
             echo "- Super Admin provisioning completed (\`admin:provision\`); see its log line above for status, username and user id"
             echo "- no seeding or other database writes were performed"

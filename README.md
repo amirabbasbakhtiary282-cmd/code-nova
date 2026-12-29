@@ -23,10 +23,16 @@ npm run dev
   ```bash
   DATABASE_URL="postgresql://user:pass@host:5432/db"   # بدون پارامتر sslmode
   DB_SSL=true DB_SSL_CA="<ca.pem>"                      # TLS فقط با این متغیرها
-  npm run db:migrate   # ساخت/به‌روزرسانی ۲۵ جدول (drizzle-pg/)
+  npm run db:migrate   # ساخت/به‌روزرسانی همه جدول‌ها (drizzle-pg/, idempotent)
+  npm run db:verify    # بررسی read-only سلامت schema (جدول‌ها/ایندکس‌ها/NovaVerse)
   npm run db:seed      # درج محتوای دوره/درس/تمرین از src/content (idempotent)
-  npm run db:status    # بررسی اتصال (read-only)
+  npm run db:status    # بررسی اتصال + گزارش کامل schema (read-only)
   ```
+- **استارت production خودش migration را اجرا می‌کند:** `npm run start` ابتدا
+  `prestart` را اجرا می‌کند → `db:migrate` → `db:verify` → کپی فونت → `next start`.
+  اگر دیتابیس در دسترس نباشد یا schema ناقص بماند، سرویس با exit code غیرصفر بالا
+  نمی‌آید و در لاگ بلوک `STARTUP ABORTED` چاپ می‌شود (جزئیات در
+  [DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - **بدون هیچ تنظیمی برای توسعه محلی:** اگر `DATABASE_URL` خالی باشد، موتور
   PostgreSQL درون‌فرآیندی (PGlite) با داده در `data/pglite` استفاده می‌شود —
   همان SQL، همان migrationها، بدون نیاز به نصب سرور.
