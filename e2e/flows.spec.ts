@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { waitForFormHydration } from "./support/hydration";
+import { setMonacoEditorText } from "./support/editor";
 
 /**
  * Critical user flows. Runs in every configured browser project against a
@@ -117,9 +118,7 @@ test("lab executes JavaScript and persists the draft across reload", async ({ pa
   // view-lines only exists once the new editor instance has rendered its
   // model — the reliable "editor is ready for input" signal.
   await page.locator(".monaco-editor .view-lines").first().waitFor({ state: "visible", timeout: 30_000 });
-  await page.locator(".monaco-editor").first().click();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("console.log('PLAYWRIGHT_LAB_OK')");
+  await setMonacoEditorText(page, "console.log('PLAYWRIGHT_LAB_OK')");
   // The editor model must actually contain the typed line before Run reads
   // the buffers — this fails at the typing step instead of at the console.
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("PLAYWRIGHT_LAB_OK", {

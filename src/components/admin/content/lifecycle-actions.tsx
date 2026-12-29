@@ -126,6 +126,10 @@ export function LifecycleActions({
           description={transition.description}
           confirmLabel={transition.confirmLabel}
           danger={transition.danger}
+          // The transition changes this entity's status, so the revalidated
+          // page swaps these buttons out; the confirmation belongs to the
+          // page-level banner, not to the button that triggered it.
+          feedback="banner"
         />
       ))}
     </div>

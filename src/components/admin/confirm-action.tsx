@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IDLE_ADMIN_ACTION_STATE, type AdminActionState } from "./action-state";
+import { publishAdminActionFeedback } from "./action-feedback";
 
 type AdminAction = (state: AdminActionState, formData: FormData) => Promise<AdminActionState>;
 
@@ -19,6 +20,15 @@ interface ConfirmActionProps {
   danger?: boolean;
   /** Disables the trigger and explains why. The server enforces the rule too. */
   disabledReason?: string;
+  /**
+   * Where the success confirmation is rendered.
+   *
+   * "inline" keeps it under the trigger — correct while the trigger survives
+   * the action. "banner" publishes it to the admin feedback banner, for
+   * actions that change the entity's status: the revalidated page then
+   * replaces the trigger, so a message owned by the trigger would vanish.
+   */
+  feedback?: "inline" | "banner";
 }
 
 /**
@@ -35,13 +45,17 @@ export function ConfirmAction({
   confirmLabel,
   danger = false,
   disabledReason,
+  feedback = "inline",
 }: ConfirmActionProps) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(
     async (previous: AdminActionState, formData: FormData) => {
       const next = await action(previous, formData);
       // Close only on success; on error the dialog stays open with the message.
-      if (next.status === "success") setOpen(false);
+      if (next.status === "success") {
+        setOpen(false);
+        if (feedback === "banner") publishAdminActionFeedback({ status: "success", message: next.message });
+      }
       return next;
     },
     IDLE_ADMIN_ACTION_STATE,
@@ -62,7 +76,9 @@ export function ConfirmAction({
       </div>
       {disabledReason ? <p className="text-xs leading-relaxed text-muted-foreground">{disabledReason}</p> : null}
 
-      {state.status === "success" && !open ? <Alert variant="success">{state.message}</Alert> : null}
+      {feedback === "inline" && state.status === "success" && !open ? (
+        <Alert variant="success">{state.message}</Alert>
+      ) : null}
       {state.status === "error" && !open ? <Alert variant="error">{state.message}</Alert> : null}
 
       <Dialog open={open} onClose={() => setOpen(false)} title={title}>
