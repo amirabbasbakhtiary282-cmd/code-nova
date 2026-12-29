@@ -361,6 +361,8 @@ export interface BlogAuthorSummary {
   displayName: string;
 }
 
+export type BlogPostKind = "editorial" | "community";
+
 export interface BlogPostSummary {
   id: string;
   slug: string;
@@ -372,12 +374,23 @@ export interface BlogPostSummary {
   commentCount: number;
   publishedAt: Date | null;
   createdAt: Date;
+  /** Editorial (newsroom-seeded) vs community (user-authored). Always labeled in UI. */
+  kind?: BlogPostKind;
+  /** Category slug for editorial posts; '' for community posts. */
+  category?: string;
+  tags?: string[];
+  coverImage?: string;
+  /** Estimated reading time in minutes (computed server-side from the body). */
+  readingMinutes?: number;
 }
 
 export interface BlogPostDetail extends BlogPostSummary {
   authorId: number;
   bodyMarkdown: string;
   updatedAt: Date;
+  /** Verified sources for editorial articles (never rendered for community posts unless set). */
+  sources?: Array<{ label: string; url: string }>;
+  videoUrl?: string;
 }
 
 export interface BlogPostListQuery {
@@ -386,6 +399,12 @@ export interface BlogPostListQuery {
   viewerId: number | null;
   page: number;
   pageSize: number;
+  /** Restrict to one editorial category slug ('' / undefined = all). */
+  category?: string;
+  /** Optional free-text search over title/excerpt/body/category/tags (escaped LIKE). */
+  search?: string;
+  /** Restrict to editorial or community posts. */
+  kind?: BlogPostKind;
 }
 
 export interface BlogPostListResult {

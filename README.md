@@ -76,16 +76,27 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
   debounce + دکمه اجرای فوری، کنسول و خطاهای runtime از iframe با
   postMessage، ذخیره خودکار draft، حالت تمرین با starter code و بررسی ساده
 - streak روزهای پیوسته با تاریخ محلی (بدون باگ UTC)
-- Nova AI (`/api/nova` + پنل درس): موتور داخلی rule-based (Tutor/Code/Path/
-  Quiz/Insights/Feedback) بدون نیاز به API خارجی؛ provider خارجی اختیاری،
-  محافظت Prompt Injection، redaction اطلاعات حساس، quota per-minute/daily،
-  timeout و fallback
+- Nova AI (`/nova` + `/api/nova` + پنل درس): هاب مستقل با شش ابزار
+  Tutor/Code/Path/Quiz/Insights/Feedback روی موتور داخلی قاعده‌محور — بدون
+  نیاز به API خارجی. بازیابی (Retrieval) روی درس‌ها/تمرین‌ها/مفاهیم/مقالات
+  کدنوا با TF-IDF و نمایش منبع + امتیاز ارتباط و اطمینان، توضیح سه‌سطحی
+  Tutor، تحلیل پیچیدگی/خوانایی کد با جریمه‌های شفاف، تخمین تسلط موضوعی با
+  فرمول منتشرشده. زنجیرهٔ Provider (اولویت، خاموش/روشن، Timeout، Fallback)
+  برای اتصال آیندهٔ API سمت سرور آماده است؛ بدون کلید، فقط موتور داخلی کار
+  می‌کند و در UI هم همین‌طور معرفی می‌شود. محافظت Prompt Injection،
+  redaction اطلاعات حساس، quota per-minute/daily
 - پروژه‌ها و Portfolio (`/projects`, `/portfolio`): milestones، وضعیت پیشرفت،
   کنترل عمومی/خصوصی، اعتبارسنجی لینک repository، مالکیت محدود به صاحب (ضد IDOR)
 - گواهی‌نامه‌ها (`/certificates`, `/certificates/verify/[code]`): صدور فقط پس از
   تکمیل واقعی دوره، کد یکتا، صفحه اعتبارسنجی عمومی + QR، خروجی قابل چاپ
-- Nova Blog (`/blog`): انتشار/ویرایش، دنبال‌کردن، لایک، کامنت و پاسخ،
-  feedهای For You/Latest/Popular، گزارش محتوا، اعلان دنبال‌کننده جدید
+- Nova Blog (`/blog`): رسانهٔ فناوری + بخش اجتماعی در یک صفحه —
+  ۲۵ مقالهٔ تحریریهٔ فارسی (`src/content/blog-articles`، با دسته/برچسب/
+  منابع رسمی/جلد اختصاصی، seed ایدمپوتنت با `kind='editorial'` و برچسب
+  «رسانهٔ کدنوا») در کنار نوشته‌های جامعه (`kind='community'`) که پس از
+  بازبینی منتشر می‌شوند. صفحهٔ مقاله: جلد، فهرست مطالب چسبان با scroll-spy،
+  نشانگر پیشرفت مطالعه، زمان مطالعه، اشتراک‌گذاری، منابع، مقالات مرتبط و
+  JSON-LD. فیلتر دسته و جست‌وجوی درون‌بلاگ؛ feedهای For You/Latest/Popular،
+  دنبال‌کردن، لایک، کامنت و پاسخ، گزارش محتوا، اعلان دنبال‌کننده جدید
 - PWA: manifest + Service Worker نسخه‌دار (`codenova-v3`) با offline fallback
   (`/offline`)؛ پاسخ‌های `no-store`/`private` هرگز کش نمی‌شوند
 - SEO: `/sitemap.xml` (در زمان درخواست؛ درخت دوره/درس از فایل‌های محتوا +
@@ -93,6 +104,10 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
   استاندارد 404/500 هماهنگ با Design System
 - Content Studio با چرخه انتشار Draft → Review → Approved → Published و تفکیک
   مجوز نویسنده/بازبین/مدیر (docs/ADMIN.md)
+- زبان طراحی «Soft Liquid Glass» (`src/app/globals.css`): توکن‌های شیشه‌ای
+  مشترک (`.liquid-glass`/`.liquid-card`)، هاور کنترل‌شده فقط روی دستگاه
+  دارای هاور واقعی، انیمیشن fade-up محدود، و احترام کامل به
+  `prefers-reduced-motion` در تم روشن و تاریک
 
 ## خارج از محدوده (عمداً)
 - پرداخت/اشتراک واقعی (pricing فعلاً mock خواهد بود)
@@ -114,7 +129,7 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 
 ## تست
 ```bash
-npm test          # vitest: ۴۱۳ تست (repository، migration، import، grading، streak، stats، search، learning، notifications، nova-ai، projects، certificates، content studio lifecycle، permissions)
+npm test          # vitest: ۴۴۰ تست (repository، migration، import، grading، streak، stats، search، learning، notifications، nova-ai + super-upgrade، blog editorial، projects، certificates، content studio lifecycle، permissions)
 npm run e2e       # Playwright: chromium + firefox + webkit (مرورگرها را با npm run e2e:install نصب کن)
 npm run typecheck
 npm run lint

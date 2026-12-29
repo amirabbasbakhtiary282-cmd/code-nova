@@ -19,12 +19,15 @@ export type NovaIntent =
   | "tutor.simplify"
   | "tutor.hint"
   | "tutor.practice"
+  | "tutor.search"
+  | "tutor.levels"
   | "code.explain"
   | "code.analyzeError"
   | "code.review"
   | "code.optimize"
   | "code.example"
   | "code.algorithm"
+  | "code.complexity"
   | "path.next"
   | "path.exercise"
   | "path.project"
@@ -90,6 +93,15 @@ export interface NovaSuggestion {
   message: string;
 }
 
+/** One grounded source behind an answer (lesson, concept, article, exercise…). */
+export interface NovaSource {
+  kind: "lesson" | "concept" | "article" | "exercise" | "course" | "catalog";
+  title: string;
+  href?: string;
+  /** Retrieval score in [0,1] — how strongly this source matched the request. */
+  score: number;
+}
+
 export interface NovaResponse {
   intent: NovaIntent;
   capability: NovaCapability;
@@ -103,6 +115,12 @@ export interface NovaResponse {
   suggestions?: NovaSuggestion[];
   /** Whether the input/output passed the safety guard (always true when served). */
   safe: boolean;
+  /** Grounding sources the internal engine retrieved for this answer, when any. */
+  sources?: NovaSource[];
+  /** Retrieval confidence in [0,1] for grounded answers; absent = not scored. */
+  confidence?: number;
+  /** Honest engine classification: rule-based internal vs external provider. */
+  engineKind?: "internal" | "external";
   /** Approximate, honest token accounting (chars/4 heuristic for internal). */
   usage: { promptTokens: number; completionTokens: number };
 }

@@ -20,6 +20,42 @@ export interface InsightsInput {
   /** Real weak/strong topic labels from quiz + progress analysis. */
   weakTopics?: string[];
   strongTopics?: string[];
+  /** Per-topic graded-answer counts from real quiz attempts. */
+  topicStats?: Array<{ topic: string; correct: number; wrong: number }>;
+}
+
+export interface TopicMastery {
+  topic: string;
+  attempts: number;
+  correctRate: number;
+  /** Transparent estimate in [0,100]: correctRate discounted by thin evidence. */
+  mastery: number;
+  evidence: "کم" | "متوسط" | "کافی";
+}
+
+/**
+ * Mastery estimate with a published formula (no hidden model):
+ *   mastery = round(100 × correctRate × (1 − exp(−attempts/4)))
+ * The volume factor keeps a 1/1 topic from reading as "mastered": thin
+ * evidence is discounted, which the UI copy states openly.
+ */
+export function estimateTopicMastery(stats: Array<{ topic: string; correct: number; wrong: number }> = []): TopicMastery[] {
+  return stats
+    .map((s) => {
+      const attempts = Math.max(0, s.correct) + Math.max(0, s.wrong);
+      if (attempts === 0) return null;
+      const correctRate = Math.max(0, s.correct) / attempts;
+      const volumeFactor = 1 - Math.exp(-attempts / 4);
+      return {
+        topic: s.topic,
+        attempts,
+        correctRate: Math.round(correctRate * 100) / 100,
+        mastery: Math.round(100 * correctRate * volumeFactor),
+        evidence: (attempts >= 8 ? "کافی" : attempts >= 3 ? "متوسط" : "کم") as TopicMastery["evidence"],
+      };
+    })
+    .filter((m): m is TopicMastery => m !== null)
+    .sort((a, b) => a.mastery - b.mastery || b.attempts - a.attempts);
 }
 
 export interface StreakResult {
@@ -82,6 +118,8 @@ export interface InsightsReport {
   recentCompletions: number;
   strongTopics: string[];
   weakTopics: string[];
+  /** Weakest-first mastery estimates, only where graded evidence exists. */
+  topicMastery: TopicMastery[];
   nextAction: string;
   warnings: string[];
 }
@@ -130,6 +168,7 @@ export function analyzeProgress(input: InsightsInput = {}): InsightsReport {
     recentCompletions,
     strongTopics: input.strongTopics ?? [],
     weakTopics: input.weakTopics ?? [],
+    topicMastery: estimateTopicMastery(input.topicStats ?? []),
     nextAction,
     warnings,
   };

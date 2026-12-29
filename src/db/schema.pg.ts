@@ -354,6 +354,20 @@ export const blogPosts = pgTable(
     bodyMarkdown: text("body_markdown").notNull(), // <= 20_000 chars
     /** 'draft' | 'pending_review' | 'published' | 'hidden' */
     status: text("status").notNull().default("draft"),
+    // Editorial/media metadata (migration 0008). Community posts keep the
+    // defaults: kind='community', empty category/tags/cover/sources.
+    /** 'editorial' | 'community' — editorial is seated newsroom content, never confused with user posts. */
+    kind: text("kind").notNull().default("community"),
+    /** Blog category slug (BLOG_CATEGORIES) for editorial; '' for community posts. */
+    category: text("category").notNull().default(""),
+    /** JSON string[] of tags. */
+    tags: text("tags").notNull().default("[]"),
+    /** Project-owned cover asset path ('' = no cover). */
+    coverImage: text("cover_image").notNull().default(""),
+    /** JSON [{label,url}] verified sources rendered under editorial articles. */
+    sources: text("sources").notNull().default("[]"),
+    /** Optional verified related video URL ('' = none; never fabricated). */
+    videoUrl: text("video_url").notNull().default(""),
     likeCount: integer("like_count").notNull().default(0),
     commentCount: integer("comment_count").notNull().default(0),
     publishedAt: timestamp("published_at", { withTimezone: true, mode: "date" }),

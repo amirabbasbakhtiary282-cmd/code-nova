@@ -207,6 +207,71 @@ summary:focus-visible {
   }
 }
 
+/* ---- Soft Liquid Glass (design system) -------------------------------------
+   Shared surface language for cards/panels: translucent fill, blurred depth,
+   a hairline light border and layered natural shadows. Contrast is guarded
+   by the opaque fallback below and by keeping text on --surface tokens. */
+.liquid-glass {
+  background: linear-gradient(145deg, rgba(var(--glass-bg), calc(var(--glass-alpha) + 0.05)), rgba(var(--glass-bg), var(--glass-alpha)));
+  border: 1px solid rgba(var(--glass-border), calc(var(--glass-border-alpha) + 0.06));
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: var(--shadow-depth);
+}
+
+.liquid-card {
+  background: linear-gradient(160deg, rgba(var(--glass-bg), 0.07), rgba(var(--glass-bg), 0.03));
+  border: 1px solid rgba(var(--glass-border), calc(var(--glass-border-alpha) + 0.05));
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass,
+  .liquid-card {
+    background: hsl(var(--surface-elevated));
+  }
+}
+
+/* Subtle lift only where a real hover exists — touch devices keep the tap
+   state from Button/Link focus styles instead of a stuck hover. */
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift {
+    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .hover-lift:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-depth);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.text-gradient {
+  background: linear-gradient(120deg, hsl(var(--primary)), hsl(var(--secondary-accent)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Article headings need breathing room under the sticky header for TOC jumps. */
+.lesson-prose h2,
+.lesson-prose h3 {
+  scroll-margin-top: 7rem;
+}
+
 .glow-primary {
   box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.18), 0 0 30px -10px rgba(16, 185, 129, 0.5);
 }
@@ -262,8 +327,13 @@ summary:focus-visible {
    block covers plain CSS animations. */
 @media (prefers-reduced-motion: reduce) {
   .nft-blob,
-  .nft-float {
+  .nft-float,
+  .animate-fade-up {
     animation: none;
+  }
+
+  .hover-lift:hover {
+    transform: none;
   }
 
   *,

@@ -39,6 +39,7 @@ import { closePg, getPgDb, migratePgDatabase, seedPgDatabase } from "../src/db/p
 import { assertWritableDriver, loadEnv } from "./lib/env";
 import type { AppPgDatabase } from "../src/db/pg-types";
 import * as pg from "../src/db/schema.pg";
+import { EDITORIAL_AUTHOR } from "../src/content/blog-articles/types";
 
 export type ImportMode = "auto" | "replace" | "merge";
 
@@ -205,7 +206,13 @@ async function loadTargetContentMaps(db: AppPgDatabase) {
 }
 
 async function countTargetUsers(db: AppPgDatabase): Promise<number> {
-  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(pg.users);
+  // The seeded newsroom account is infrastructure, not user data: the import
+  // prepare step seeds it, and it must not make a fresh target look occupied
+  // (or break --mode=auto). It is excluded from planning counts below too.
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(pg.users)
+    .where(sql`${pg.users.email} <> ${EDITORIAL_AUTHOR.email}`);
   return Number(row?.n ?? 0);
 }
 
@@ -679,6 +686,15 @@ async function verifyImport(
   for (const table of USER_TABLES) {
     target[table] = await countTargetTable(db, table);
   }
+  // Verification counts imported user data; the seeded newsroom system
+  // account is excluded (see countTargetUsers).
+  {
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(pg.users)
+      .where(sql`${pg.users.email} <> ${EDITORIAL_AUTHOR.email}`);
+    target.users = Number(row?.n ?? 0);
+  }
 
   const mismatches: string[] = [];
   for (const table of USER_TABLES) {
@@ -687,7 +703,10 @@ async function verifyImport(
     }
   }
 
-  const targetUsers = await db.select({ id: pg.users.id }).from(pg.users);
+  const targetUsers = await db
+    .select({ id: pg.users.id })
+    .from(pg.users)
+    .where(sql`${pg.users.email} <> ${EDITORIAL_AUTHOR.email}`);
   const sourceChecksum = checksum(legacy.users);
   const targetChecksum = checksum(targetUsers as Row[]);
   if (sourceChecksum > targetChecksum) {

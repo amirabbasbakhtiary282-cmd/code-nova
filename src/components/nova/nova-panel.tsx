@@ -76,6 +76,52 @@ const MODES: ModeDef[] = [
     codeInput: true,
   },
   {
+    intent: "tutor.levels",
+    label: "توضیح سه‌سطحی",
+    hint: "یک مفهوم در سه سطح ساده، استاندارد و پیشرفته — فقط از محتوای تأییدشدهٔ درس/کتابخانهٔ کدنوا.",
+    needsInput: true,
+    inputLabel: "موضوع یا مفهوم",
+    placeholder: "مثلاً: تابع فاقد‌نام (arrow function) یا «حلقه»",
+  },
+  {
+    intent: "tutor.search",
+    label: "جست‌وجو در کدنوا",
+    hint: "در درس‌ها، تمرین‌ها، مفاهیم و مقاله‌های کدنوا جست‌وجو می‌کند و مرتبط‌ترین‌ها را با امتیاز ارتباط نشان می‌دهد.",
+    needsInput: true,
+    inputLabel: "چیزی که دنبالش هستی",
+    placeholder: "مثلاً: تورفتگی پایتون یا «انتخاب بین PostgreSQL و SQLite»",
+  },
+  {
+    intent: "code.complexity",
+    label: "پیچیدگی و خوانایی کد",
+    hint: "طول کد، عمق تودرتویی و شاخص تصمیم را می‌شمارد و امتیاز خوانایی شفاف (با دفتر جریمه‌ها) می‌دهد. کد اجرا نمی‌شود.",
+    needsInput: true,
+    inputLabel: "کد تو",
+    placeholder: "function example() {\n  if (…) { for (…) { … } }\n}",
+    codeInput: true,
+  },
+  {
+    intent: "code.optimize",
+    label: "بهینه‌سازی کد",
+    hint: "الگوهای ناکارآمد مثل جست‌وجو در حلقه را پیدا و جایگزین کارآمد پیشنهاد می‌کند.",
+    needsInput: true,
+    inputLabel: "کد تو",
+    placeholder: "const x = …",
+    codeInput: true,
+  },
+  {
+    intent: "path.weak",
+    label: "موضوعات ضعیف من",
+    hint: "از پاسخ‌های واقعی آزمون‌هایت موضوعاتی که بیشتر اشتباه کرده‌ای را جدا می‌کند. اگر داده‌ای نباشد، صادقانه می‌گوید.",
+    needsInput: false,
+  },
+  {
+    intent: "quiz.mistakes",
+    label: "اشتباهات تکرارشونده",
+    hint: "الگوی اشتباه‌های تکرارشونده در آزمون‌های ثبت‌شده‌ات را نشان می‌دهد تا همان را مرور کنی.",
+    needsInput: false,
+  },
+  {
     intent: "path.next",
     label: "قدم بعدی من",
     hint: "بر اساس پیشرفت واقعی‌ات و مسیر انتخابی‌ات پیشنهاد می‌شود — با دلیل.",
@@ -89,15 +135,25 @@ const MODES: ModeDef[] = [
   },
 ];
 
-const NO_INPUT_INTENTS = new Set<string>(["path.next", "insights.analyze", "quiz.generate", "tutor.hint"]);
+const NO_INPUT_INTENTS = new Set<string>([
+  "path.next", "insights.analyze", "quiz.generate", "tutor.hint", "path.weak", "quiz.mistakes",
+]);
+
+const CODE_ONLY_INTENTS = new Set<string>(["code.review", "code.optimize", "code.complexity"]);
 
 interface NovaPanelProps {
   courseSlug?: string;
   lessonSlug?: string;
+  /** Preselect a tool mode (used by the standalone /nova hub via ?tool=). */
+  initialIntent?: NovaIntent;
+  /** Standalone hub rendering: copy speaks about the whole catalog, not one lesson. */
+  standalone?: boolean;
 }
 
-export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
-  const [mode, setMode] = useState<ModeDef>(MODES[0]);
+export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = false }: NovaPanelProps) {
+  const [mode, setMode] = useState<ModeDef>(
+    () => MODES.find((m) => m.intent === initialIntent) ?? MODES[0],
+  );
   const [input, setInput] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -175,7 +231,7 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
       }
       context.errorMessage = message;
       if (codeInput.trim()) context.code = codeInput;
-    } else if (intent === "code.review" || intent === "code.optimize") {
+    } else if (CODE_ONLY_INTENTS.has(intent)) {
       if (!codeInput.trim()) {
         setError("کدت را وارد کن تا بررسی کنم.");
         return;
@@ -186,6 +242,7 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
       setError("ابتدا متن را بنویس، بعد ارسال کن.");
       return;
     }
+    if (!message) message = "نمایش بده";
 
     const out = await callNova({ intent, message, context });
     if (!out) return;
@@ -218,13 +275,16 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
   }
 
   const modelLabel =
-    response?.model === "codenova-internal" ? "موتور داخلی CodeNova" : response?.model ?? null;
+    response?.model === "codenova-internal" ? "موتور داخلی قاعده‌محور CodeNova" : response?.model ?? null;
+  const isInternal = response?.engineKind === "internal" || response?.model === "codenova-internal";
+  const confidencePercent =
+    typeof response?.confidence === "number" ? Math.round(response.confidence * 100) : null;
   const findings = Array.isArray(response?.structured)
     ? (response.structured as CodeFindingView[])
     : null;
 
   return (
-    <Card className="mt-8 border-primary/25">
+    <Card className="liquid-card mt-8 border-primary/25">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 text-primary" aria-hidden />
@@ -233,8 +293,11 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
         {modelLabel ? <Badge variant="neutral">{modelLabel}</Badge> : null}
       </div>
       <p className="mt-2 text-xs leading-6 text-muted-foreground">
-        Nova AI داخل کدنوا کار می‌کند: پاسخ‌های درسی بر اساس محتوای واقعی درس، پیشنهاد مسیر بر اساس
-        پیشرفت واقعی تو. خروجی راهنماست، نه جایگزین مطالعه.
+        Nova AI داخل کدنوا کار می‌کند:{" "}
+        {standalone
+          ? "پاسخ‌ها از محتوای واقعی کدنوا (درس‌ها، تمرین‌ها، مفاهیم و مقاله‌ها) بازیابی می‌شوند و پیشنهاد مسیر بر اساس پیشرفت واقعی توست."
+          : "پاسخ‌های درسی بر اساس محتوای واقعی درس، پیشنهاد مسیر بر اساس پیشرفت واقعی تو."}{" "}
+        خروجی راهنماست، نه جایگزین مطالعه.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="حالت‌های Nova AI">
@@ -259,7 +322,7 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
       </div>
       <p className="mt-2 text-xs text-muted-foreground">{mode.hint}</p>
 
-      {mode.intent === "code.review" ? (
+      {CODE_ONLY_INTENTS.has(mode.intent) ? (
         <label className="mt-4 block">
           <span className="mb-1 block text-sm font-medium">{mode.inputLabel}</span>
           <textarea
@@ -386,6 +449,36 @@ export function NovaPanel({ courseSlug, lessonSlug }: NovaPanelProps) {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {response.sources && response.sources.length > 0 ? (
+            <div className="rounded-xl border border-border bg-surface-elevated p-4">
+              <p className="text-xs font-bold text-foreground">
+                منابع این پاسخ در کدنوا
+                {confidencePercent !== null ? (
+                  <span className="ms-2 font-normal text-muted-foreground">اطمینان بازیابی: {confidencePercent.toLocaleString("fa-IR")}٪</span>
+                ) : null}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-xs leading-6">
+                {response.sources.map((s, i) => (
+                  <li key={`${s.kind}-${s.title}-${i}`} className="flex flex-wrap items-center gap-2">
+                    <Badge variant="neutral">{s.kind === "lesson" ? "درس" : s.kind === "article" ? "مقاله" : s.kind === "exercise" ? "تمرین" : s.kind === "concept" ? "مفهوم" : s.kind === "course" ? "دوره" : "منبع"}</Badge>
+                    {s.href ? (
+                      <Link href={s.href} className="font-semibold text-primary hover:underline">
+                        {s.title}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-foreground/85">{s.title}</span>
+                    )}
+                    <span className="text-muted-foreground">ارتباط: {Math.round(s.score * 100).toLocaleString("fa-IR")}٪</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {isInternal ? (
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              این پاسخ را موتور داخلی قاعده‌محور CodeNova ساخته است (مدل زبانی خارجی نیست) و فقط از محتوای خود کدنوا تغذیه می‌شود.
+            </p>
           ) : null}
           {response.suggestions && response.suggestions.length > 0 ? (
             <div className="flex flex-wrap gap-2">

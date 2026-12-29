@@ -12,6 +12,7 @@
 import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import crypto from "node:crypto";
 import { getPgDb } from "@/db/pg";
+import { estimateReadingMinutes } from "@/content/blog-articles/types";
 import type { AppPgDatabase } from "@/db/pg-types";
 import * as schema from "@/db/schema.pg";
 import { ADMIN_GUARD_LOCK } from "./admin-guard-lock";
@@ -61,6 +62,28 @@ interface PostJoinRow {
   displayName: string;
 }
 
+function parseJsonArray(value: string | null | undefined): string[] {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseSources(value: string | null | undefined): Array<{ label: string; url: string }> {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((v): v is Record<string, unknown> => Boolean(v) && typeof v === "object")
+      .map((v) => ({ label: String(v.label ?? "").slice(0, 200), url: String(v.url ?? "").slice(0, 500) }))
+      .filter((v) => v.label.length > 0 && /^https?:\/\//.test(v.url));
+  } catch {
+    return [];
+  }
+}
+
 function toSummary(row: PostJoinRow): BlogPostSummary {
   return {
     id: row.post.id,
@@ -73,6 +96,11 @@ function toSummary(row: PostJoinRow): BlogPostSummary {
     commentCount: row.post.commentCount,
     publishedAt: row.post.publishedAt,
     createdAt: row.post.createdAt,
+    kind: row.post.kind === "editorial" ? "editorial" : "community",
+    category: row.post.category ?? "",
+    tags: parseJsonArray(row.post.tags),
+    coverImage: row.post.coverImage ?? "",
+    readingMinutes: estimateReadingMinutes(row.post.bodyMarkdown ?? ""),
   };
 }
 
@@ -82,6 +110,8 @@ function toDetail(row: PostJoinRow): BlogPostDetail {
     authorId: row.post.authorId,
     bodyMarkdown: row.post.bodyMarkdown,
     updatedAt: row.post.updatedAt,
+    sources: parseSources(row.post.sources),
+    videoUrl: row.post.videoUrl ?? "",
   };
 }
 
@@ -262,10 +292,20 @@ export function createPgBlogRepository(): BlogRepository {
       return selectPostById(db, postId);
     },
 
-    async listFeed({ feed, viewerId, page, pageSize }: BlogPostListQuery): Promise<BlogPostListResult> {
+    async listFeed({ feed, viewerId, page, pageSize, category, search, kind }: BlogPostListQuery): Promise<BlogPostListResult> {
       const db = await getPgDb();
       const offset = (page - 1) * pageSize;
       const published = eq(schema.blogPosts.status, "published");
+      const extraConditions: SQL[] = [];
+      if (kind) extraConditions.push(eq(schema.blogPosts.kind, kind));
+      if (category) extraConditions.push(eq(schema.blogPosts.category, category));
+      if (search && search.trim().length > 0) {
+        const needle = `%${escapeLike(search.trim().slice(0, 100))}%`;
+        extraConditions.push(
+          sql`(${schema.blogPosts.title} ILIKE ${needle} ESCAPE '\\' OR ${schema.blogPosts.excerpt} ILIKE ${needle} ESCAPE '\\' OR ${schema.blogPosts.bodyMarkdown} ILIKE ${needle} ESCAPE '\\' OR ${schema.blogPosts.category} ILIKE ${needle} ESCAPE '\\' OR ${schema.blogPosts.tags} ILIKE ${needle} ESCAPE '\\')`,
+        );
+      }
+      const publishedFiltered = extraConditions.length ? and(published, ...extraConditions)! : published;
 
       if (feed === "foryou" && viewerId !== null) {
         // for-you = posts by followed authors first (newest), then backfilled
@@ -277,7 +317,7 @@ export function createPgBlogRepository(): BlogRepository {
           .where(eq(schema.blogFollows.followerId, viewerId));
         const followedIds = followed.map((row) => row.followedId);
         if (followedIds.length > 0) {
-          const conditions: SQL[] = [published, inArray(schema.blogPosts.authorId, followedIds)];
+          const conditions: SQL[] = [publishedFiltered, inArray(schema.blogPosts.authorId, followedIds)];
           const [totalRow] = await db.select({ c: count() }).from(schema.blogPosts).where(and(...conditions));
           const rows = await db
             .select(postSelection)
@@ -295,12 +335,12 @@ export function createPgBlogRepository(): BlogRepository {
         feed === "popular"
           ? [desc(schema.blogPosts.likeCount), desc(schema.blogPosts.publishedAt)]
           : [desc(schema.blogPosts.publishedAt)];
-      const [totalRow] = await db.select({ c: count() }).from(schema.blogPosts).where(published);
+      const [totalRow] = await db.select({ c: count() }).from(schema.blogPosts).where(publishedFiltered);
       const rows = await db
         .select(postSelection)
         .from(schema.blogPosts)
         .innerJoin(schema.blogProfiles, eq(schema.blogProfiles.userId, schema.blogPosts.authorId))
-        .where(published)
+        .where(publishedFiltered)
         .orderBy(...orderBy)
         .limit(pageSize)
         .offset(offset);

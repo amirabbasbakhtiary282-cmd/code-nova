@@ -116,6 +116,14 @@ function formatInsights(r: ReturnType<typeof analyzeProgress>): string {
   lines.push(`تکمیل‌های ۱۴ روز اخیر: ${r.recentCompletions}`);
   if (r.weakTopics.length) lines.push(`موضوعات ضعیف: ${r.weakTopics.join("، ")}`);
   if (r.strongTopics.length) lines.push(`موضوعات قوی: ${r.strongTopics.join("، ")}`);
+  if (r.topicMastery.length) {
+    lines.push(
+      `تخمین تسلط (فرمول: نرخ صحت × کفایت شواهد): ${r.topicMastery
+        .slice(0, 5)
+        .map((m) => `«${m.topic}» ${m.mastery}٪ (شواهد ${m.evidence}، ${m.attempts} پاسخ)`)
+        .join("، ")}`,
+    );
+  }
   lines.push(`گام بعدی: ${r.nextAction}`);
   if (r.warnings.length) lines.push(`توجه: ${r.warnings.join(" ")}`);
   return lines.join("\n");

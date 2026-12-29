@@ -126,6 +126,87 @@ export const CONCEPTS: ConceptEntry[] = [
       "تورفتگی نادرست بلوک‌های تودرتو.",
     ],
   },
+  {
+    id: "condition",
+    aliases: ["شرط", "conditional", "if", "else", "تصمیم‌گیری"],
+    title: "شرط‌ها و تصمیم‌گیری",
+    summary:
+      "شرط با if بررسی می‌کند که یک بیان درست است یا نه و مسیر اجرا را انتخاب می‌کند. else برای مسیر مخالف و else if برای زنجیرهٔ چند گزینه‌ای است. ترکیب شرط‌های پیچیده را با متغیرهای بولین معنادار ساده کنید.",
+    example: { language: "javascript", code: "if (score >= 60) {\n  console.log('قبول');\n} else {\n  console.log('نیاز به تمرین');\n}" },
+    commonMistakes: ["استفاده از = (انتساب) به‌جای == / === (مقایسه) در شرط.", "شرط‌های خیلی طولانی و تودرتو به‌جای توابع کوچک با نام معنادار."],
+  },
+  {
+    id: "object",
+    aliases: ["شیء", "آبجکت", "object", "کلید مقدار", "property"],
+    title: "اشیاء و کلید-مقدار",
+    summary:
+      "شیء مجموعه‌ای از کلید و مقدار است و داده‌های مرتبط را کنار هم نگه می‌دارد. در جاوا‌اسکریپت با نقطه (user.name) یا براکت (user['name']) به خاصیت دسترسی دارید. کلیدها معمولاً رشته‌اند.",
+    example: { language: "javascript", code: "const user = { name: 'سارا', level: 2 };\nconsole.log(user.name);" },
+    commonMistakes: ["خواندن خاصیتی که وجود ندارد → undefined.", "فراموش کردن کاما بین خاصیت‌ها → SyntaxError."],
+  },
+  {
+    id: "string",
+    aliases: ["رشته", "string", "متن", "حروف"],
+    title: "رشته‌ها و کار با متن",
+    summary:
+      "رشته دنباله‌ای از نویسه‌هاست. طول آن را با length می‌گیرید و با متدهایی مثل slice، split، join، trim و replace پردازشش می‌کنید. به‌هم‌چسباندن با + یا قالب رشته‌ای `${}` انجام می‌شود.",
+    example: { language: "javascript", code: "const name = '  سارا  '.trim();\nconst msg = `سلام ${name}`;" },
+    commonMistakes: ["جمع عدد و رشته → الحاق ناخواسته (5 + '2' برابر '52' است).", "مقایسهٔ رشته‌ها با نادیده گرفتن فاصله‌های ابتدا/انتها."],
+  },
+  {
+    id: "oop-class",
+    aliases: ["کلاس", "class", "شی‌گرایی", "oop", "سازنده", "constructor"],
+    title: "کلاس‌ها و شی‌گرایی",
+    summary:
+      "کلاس قالب ساخت اشیاء با حالت (خاصیت) و رفتار (متد) مشترک است. سازنده (constructor) هنگام ساخت اجرا می‌شود و this به نمونهٔ در حال ساخت اشاره می‌کند. هرجا داده و رفتارِ روی آن داده همیشه کنار هم‌اند، کلاس انتخاب خوبی است.",
+    example: { language: "javascript", code: "class Car {\n  constructor(name) { this.name = name; }\n  honk() { return `${this.name} بوق زد`; }\n}" },
+    commonMistakes: ["اشتباه گرفتن نمونه با خود کلاس (Car.honk به‌جای new Car().honk).", "فراموش کردن new هنگام ساخت نمونه."],
+  },
+  {
+    id: "sql-select",
+    aliases: ["select", "کوئری", "پرس‌وجو", "sql مقدماتی", "جدول"],
+    title: "پرس‌وجوی SELECT در SQL",
+    summary:
+      "SELECT ستون‌هایی را که می‌خواهید انتخاب می‌کند، FROM جدول منبع را مشخص می‌کند و WHERE شرایط فیلتر است. ORDER BY مرتب می‌کند و LIMIT تعداد ردیف را محدود می‌کند. همیشه ستون مشخص بنویسید، نه SELECT * برای کارهای جدی.",
+    example: { language: "sql", code: "SELECT name, price\nFROM products\nWHERE price > 100\nORDER BY price DESC\nLIMIT 10;" },
+    commonMistakes: ["فراموش کردن WHERE در UPDATE/DELETE → تغییر همهٔ ردیف‌ها.", "استفاده از '' به‌جای کوتیشن صحیح در مقایسه‌های رشته‌ای."],
+  },
+  {
+    id: "html-structure",
+    aliases: ["html", "تگ", "semantic", "ساختار صفحه", "المان"],
+    title: "ساختار HTML و تگ‌های معنایی",
+    summary:
+      "HTML اسکلت صفحه است و از تگ‌هایی مثل header، main، section، article و footer ساختار می‌دهد. تگ‌های معنایی (semantic) هم برای مرورگر و هم برای فناوری کمکی و موتور جست‌وجو معنای بخش را روشن می‌کنند.",
+    example: { language: "html", code: "<main>\n  <article>\n    <h2>عنوان مقاله</h2>\n    <p>متن</p>\n  </article>\n</main>" },
+    commonMistakes: ["استفاده از div برای همه‌چیز به‌جای تگ معنایی مناسب.", "نبستن تگ‌ها یا ترتیب نادرست تودرتویی."],
+  },
+  {
+    id: "css-selector",
+    aliases: ["css", "سلکتور", "selector", "استایل", "کلاس css"],
+    title: "سلکتورها و استایل در CSS",
+    summary:
+      "سلکتور عنصری را که باید استایل بگیرد انتخاب می‌کند: کلاس (.)، آی‌دی (#)، تگ و ترکیب‌هایی مثل «.card h2». ویژگی (property) و مقدار (value) قانون استایل را می‌سازند و آبشار (cascade) مشخص می‌کند کدام قانون وقتی چند قانون رقیب‌اند برنده شود.",
+    example: { language: "css", code: ".card h2 {\n  color: #0f766e;\n  font-weight: 700;\n}" },
+    commonMistakes: ["اشتباه گرفتن کلاس و آی‌دی (.card در برابر #card).", "خاصیت‌های تکراری در یک قانون که قانون قبلی را بی‌اثر می‌کنند."],
+  },
+  {
+    id: "git-basics",
+    aliases: ["git", "گیت", "github", "commit", "کامیت", "ریپازیتوری"],
+    title: "گیت و کنترل نسخه",
+    summary:
+      "گیت تاریخچهٔ تغییرات فایل‌ها را نگه می‌دارد. چرخهٔ پایه: git status (وضعیت)، git add (آماده‌سازی)، git commit (ثبت در تاریخچه) و git push (ارسال به مخزن راه دور). هر کامیت یک نقطهٔ بازگشت امن است.",
+    example: { language: "shell", code: "git status\ngit add .\ngit commit -m \"feat: افزودن صفحهٔ تماس\"\ngit push" },
+    commonMistakes: ["کامیت‌های غول‌پیکر بدون پیام معنادار.", "فراموش کردن git pull قبل از push روی مخزن مشترک."],
+  },
+  {
+    id: "api-json",
+    aliases: ["api", "json", "rest", "fetch", "جی‌سان", "وب‌اپلیکیشن"],
+    title: "API و JSON",
+    summary:
+      "API قرارداد تبادل داده بین برنامه‌هاست. در وب رایج‌ترین شکل REST روی HTTP است و بدنهٔ پاسخ معمولاً JSON (متن ساخت‌یافته با کلید و مقدار) است. کلاینت با fetch درخواست می‌فرستد و با res.json() متن را به شیء جاوا‌اسکریپتی تبدیل می‌کند.",
+    example: { language: "javascript", code: "const res = await fetch('/api/lessons');\nconst data = await res.json();" },
+    commonMistakes: ["فراموش کردن بررسی res.ok قبل از مصرف پاسخ.", "تلاش برای JSON.parse روی متن HTML صفحهٔ خطا."],
+  },
 ];
 
 export interface ErrorPattern {
@@ -208,6 +289,38 @@ export const ERROR_PATTERNS: ErrorPattern[] = [
     title: "TypeError در پایتون",
     cause: "عملیات روی نوع نامناسب (مثل جمع رشته و عدد).",
     fix: "نوع‌ها را همگام کنید: str(x) یا int(x)؛ پیش از عملیات نوع را چک کنید.",
+  },
+  {
+    id: "py-keyerror",
+    match: "KeyError",
+    languages: ["python"],
+    title: "KeyError در پایتون",
+    cause: "کلیدی را از دیکشنری خواندید که در آن نیست.",
+    fix: "وجود کلید را با in بررسی کنید یا از dict.get(key, default) استفاده کنید؛ املای کلید را چک کنید.",
+  },
+  {
+    id: "py-indexerror",
+    match: "IndexError",
+    languages: ["python"],
+    title: "IndexError در پایتون",
+    cause: "اندیسی خارج از بازهٔ لیست/رشته خواندید (مثلاً آخرین عنصرِ لیست خالی).",
+    fix: "طول را با len() چک کنید و مراقب اندیس منفیِ ناخواسته در محاسبات باشید.",
+  },
+  {
+    id: "js-rangeerror",
+    match: "RangeError",
+    languages: ["javascript", "typescript"],
+    title: "RangeError: مقدار خارج از بازه",
+    cause: "عدد یا طولی خارج از بازهٔ مجاز داده‌اید؛ در آرایه‌ها اغلب یعنی ساخت آرایه با طول بسیار بزرگ یا بازگشت بی‌نهایت.",
+    fix: "ورودی را اعتبارسنجی کنید و در کدهای بازگشتی شرط پایان را بررسی کنید.",
+  },
+  {
+    id: "sql-syntax",
+    match: "syntax error",
+    languages: ["sql"],
+    title: "خطای نحوی SQL",
+    cause: "کوئری از نظر گرامر SQL ناقص است: ویرگول اضافه/کم، کوتیشن ناتمام یا کلمهٔ کلیدی جابه‌جا.",
+    fix: "کوئری را از بالا بخوانید: SELECT … FROM … WHERE … ORDER BY …؛ کوتیشن‌های رشته‌ای را ببندید.",
   },
   {
     id: "generic-unknown",
