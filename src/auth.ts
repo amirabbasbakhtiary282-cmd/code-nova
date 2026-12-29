@@ -46,16 +46,29 @@ async function requestAuthConfig(request?: Request) {
       Credentials({
         name: "credentials",
         credentials: {
-          email: { label: "ایمیل", type: "email" },
+          // The login form says «نام کاربری یا ایمیل»: the identifier may be
+          // an email or a username (the Super Admin's env-provisioned one).
+          // Resolution + bcrypt happen server-side in authenticateCredentials;
+          // no role is ever derived from the identifier.
+          identifier: { label: "نام کاربری یا ایمیل", type: "text" },
           password: { label: "رمز عبور", type: "password" },
         },
         async authorize(credentials) {
-          const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : "";
+          const rawIdentifier =
+            typeof credentials?.identifier === "string" ? credentials.identifier : "";
+          const identifier = rawIdentifier.trim();
           const password = typeof credentials?.password === "string" ? credentials.password : "";
-          // Wrong password and unknown email both yield null.
-          const account = await authenticateCredentials(email, password);
+          // Wrong password and unknown identifier both yield null.
+          const account = await authenticateCredentials(identifier, password);
           if (!account) return null;
-          return { id: String(account.id), name: account.name, email: account.email };
+          return {
+            id: String(account.id),
+            name: account.name,
+            email: account.email,
+            // Read once by the JWT callback into token.mustChangePassword so
+            // the edge proxy can force the first-login password change.
+            mustChangePassword: account.mustChangePassword,
+          };
         },
       }),
     ],

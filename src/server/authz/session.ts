@@ -41,7 +41,13 @@ export class ForbiddenError extends Error {
 
 export type AdminAccess =
   | { status: "unauthenticated" }
-  | { status: "forbidden"; userId: number; roles: string[] }
+  | {
+      status: "forbidden";
+      userId: number;
+      roles: string[];
+      /** Set only when the denial is the forced first-login password change. */
+      mustChangePassword?: boolean;
+    }
   | {
       status: "authorized";
       userId: number;
@@ -68,6 +74,13 @@ export async function getAdminAccess(): Promise<AdminAccess> {
 
   const userId = account.account.id;
   const roles = await getRepositories().roles.listRolesForUser(userId);
+  // Forced first-login password change: even a genuine Super Admin gets no
+  // admin access until the initial password is replaced. The flag is re-read
+  // from the DB here (not trusted from the JWT), so this holds server-side
+  // for pages and APIs alike.
+  if (account.account.mustChangePassword) {
+    return { status: "forbidden", userId, roles, mustChangePassword: true };
+  }
   if (!can(roles, "admin:access")) {
     return { status: "forbidden", userId, roles };
   }
@@ -90,6 +103,26 @@ export async function requireAdminAccess(): Promise<Extract<AdminAccess, { statu
   if (access.status === "unauthenticated") throw new UnauthenticatedError();
   if (access.status === "forbidden") throw new ForbiddenError(access.userId);
   return access;
+}
+
+/**
+ * Header visibility check for the permanent «پنل مدیریت» nav link. Decided
+ * server-side from the verified session + a fresh DB read (active account,
+ * no pending forced password change, admin:access role) — never from the
+ * client and never from the JWT's claims. Any failure (guest, disabled,
+ * DB error) simply hides the link; every admin page/API still enforces its
+ * own guard regardless. Returns a boolean only: no roles or account data
+ * are exposed to the client through this path.
+ */
+export async function canSeeAdminPanel(): Promise<boolean> {
+  try {
+    const account = await getActiveAccount();
+    if (account.status !== "active" || account.account.mustChangePassword) return false;
+    const roles = await getRepositories().roles.listRolesForUser(account.account.id);
+    return can(roles, "admin:access");
+  } catch {
+    return false;
+  }
 }
 
 /** Narrowed access object returned only after a successful admin check. */

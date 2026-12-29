@@ -111,7 +111,13 @@ const usersRepo: UserRepository = {
     const db = getDb();
     const result = db
       .insert(schema.users)
-      .values({ name: input.name, email: input.email, passwordHash: input.passwordHash })
+      .values({
+        name: input.name,
+        email: input.email,
+        username: input.username?.trim().toLowerCase() || null,
+        passwordHash: input.passwordHash,
+        mustChangePassword: input.mustChangePassword ?? false,
+      })
       .run();
     const id = Number(result.lastInsertRowid);
     db.insert(schema.userRoles).values({ userId: id, role: "learner" }).run();
@@ -132,6 +138,35 @@ const usersRepo: UserRepository = {
   async findById(id) {
     const row = getDb().select().from(schema.users).where(eq(schema.users.id, id)).get();
     return row ? toUserRecord(row) : null;
+  },
+
+  async findByUsername(username) {
+    const normalized = username.trim().toLowerCase();
+    if (!normalized) return null;
+    const row = getDb()
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.username, normalized))
+      .get();
+    return row ? toUserRecord(row) : null;
+  },
+
+  async setUsername(userId, username) {
+    const normalized = username.trim().toLowerCase();
+    if (!normalized || !Number.isInteger(userId) || userId <= 0) return false;
+    const owner = await usersRepo.findByUsername(normalized);
+    if (owner && owner.id !== userId) return false;
+    const db = getDb();
+    db.update(schema.users).set({ username: normalized }).where(eq(schema.users.id, userId)).run();
+    return true;
+  },
+
+  async updatePasswordHash(userId, passwordHash, options) {
+    getDb()
+      .update(schema.users)
+      .set({ passwordHash, mustChangePassword: options?.mustChangePassword ?? false })
+      .where(eq(schema.users.id, userId))
+      .run();
   },
 };
 
@@ -186,7 +221,9 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     id: row.id,
     name: row.name,
     email: row.email,
+    username: row.username ?? null,
     passwordHash: row.passwordHash,
+    mustChangePassword: row.mustChangePassword ?? false,
     disabledAt: row.disabledAt ?? null,
     createdAt: row.createdAt,
   };
@@ -845,6 +882,15 @@ const rolesRepo: RoleRepository = {
       .where(eq(schema.userRoles.userId, userId))
       .all();
     return normalizeRoles(rows.map((row) => row.role));
+  },
+
+  async grantRole(userId, role) {
+    if (!Number.isInteger(userId) || userId <= 0 || !role.trim()) return;
+    getDb()
+      .insert(schema.userRoles)
+      .values({ userId, role: role.trim() })
+      .onConflictDoNothing()
+      .run();
   },
 };
 

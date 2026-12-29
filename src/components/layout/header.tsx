@@ -22,18 +22,30 @@ const baseNavItems = [
   { href: "/portfolio", label: "Portfolio" },
 ];
 
-export function Header() {
+export function Header({ canAccessAdmin = false }: { canAccessAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const isAuthenticated = status === "authenticated" && Boolean(session?.user);
   const closeMenu = useCallback(() => setOpen(false), []);
 
+  // «پنل مدیریت» (→ /admin) appears only when the server decided this
+  // session may administer (fresh DB roles + no pending forced password
+  // change). It is part of navItems, so desktop and mobile stay in sync,
+  // and it vanishes on the full reload that follows sign-out.
   const navItems = useMemo(
     () => (isAuthenticated
-      ? [...baseNavItems, { href: "/path", label: "مسیر یادگیری" }, { href: "/projects", label: "پروژه‌ها" }, { href: "/certificates", label: "گواهی‌نامه‌ها" }, { href: "/dashboard", label: "داشبورد" }, { href: "/profile", label: "پروفایل" }]
+      ? [
+          ...baseNavItems,
+          { href: "/path", label: "مسیر یادگیری" },
+          { href: "/projects", label: "پروژه‌ها" },
+          { href: "/certificates", label: "گواهی‌نامه‌ها" },
+          { href: "/dashboard", label: "داشبورد" },
+          ...(canAccessAdmin ? [{ href: "/admin", label: "پنل مدیریت" }] : []),
+          { href: "/profile", label: "پروفایل" },
+        ]
       : baseNavItems),
-    [isAuthenticated],
+    [isAuthenticated, canAccessAdmin],
   );
 
   const handleSignOut = () => {

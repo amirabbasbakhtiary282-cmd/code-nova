@@ -21,7 +21,7 @@ async function registerLearner(browser: Browser, label: string) {
   await page.goto("/register");
   await waitForFormHydration(page);
   await page.getByLabel("نام", { exact: true }).fill(`زبان‌آموز ${label}`);
-  await page.getByLabel("ایمیل", { exact: true }).fill(email);
+  await page.getByLabel("نام کاربری یا ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "ساخت حساب و ورود" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
@@ -31,7 +31,7 @@ async function registerLearner(browser: Browser, label: string) {
 async function signIn(page: Page, email: string, password: string, callbackUrl = "/dashboard") {
   await page.goto(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   await waitForFormHydration(page);
-  await page.getByLabel("ایمیل", { exact: true }).fill(email);
+  await page.getByLabel("نام کاربری یا ایمیل", { exact: true }).fill(email);
   await page.getByLabel("رمز عبور", { exact: true }).fill(password);
   await page.getByRole("button", { name: "ورود", exact: true }).click();
 }
@@ -209,7 +209,7 @@ test.describe("account lifecycle", () => {
       const fresh = await browser.newContext();
       const freshPage = await fresh.newPage();
       await signIn(freshPage, learner.email, PASSWORD, "/dashboard");
-      await expect(freshPage.getByText("ایمیل یا رمز عبور اشتباه است.")).toBeVisible({ timeout: 15_000 });
+      await expect(freshPage.getByText("نام کاربری یا ایمیل یا رمز عبور اشتباه است.")).toBeVisible({ timeout: 15_000 });
       await expect(freshPage).toHaveURL(/\/login/);
       await fresh.close();
 

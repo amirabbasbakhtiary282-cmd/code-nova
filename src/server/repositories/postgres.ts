@@ -65,7 +65,9 @@ function toUserRecord(row: schema.UserRow): UserRecord {
     id: row.id,
     name: row.name,
     email: row.email,
+    username: row.username ?? null,
     passwordHash: row.passwordHash,
+    mustChangePassword: row.mustChangePassword ?? false,
     disabledAt: row.disabledAt ?? null,
     createdAt: row.createdAt,
   };
@@ -127,7 +129,13 @@ const usersRepo: UserRepository = {
       const txDb = tx as unknown as AppPgDatabase;
       const [created] = await txDb
         .insert(schema.users)
-        .values({ name: input.name, email: input.email, passwordHash: input.passwordHash })
+        .values({
+          name: input.name,
+          email: input.email,
+          username: input.username?.trim().toLowerCase() || null,
+          passwordHash: input.passwordHash,
+          mustChangePassword: input.mustChangePassword ?? false,
+        })
         .returning();
       if (!created) throw new RepositoryNotFoundError("user vanished after insert");
       await txDb.insert(schema.userRoles).values({ userId: created.id, role: "learner" });
@@ -149,6 +157,39 @@ const usersRepo: UserRepository = {
     const db = await getPgDb();
     const [row] = await db.select().from(schema.users).where(eq(schema.users.id, id));
     return row ? toUserRecord(row) : null;
+  },
+
+  async findByUsername(username) {
+    const normalized = username.trim().toLowerCase();
+    if (!normalized) return null;
+    const db = await getPgDb();
+    const [row] = await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.username, normalized));
+    return row ? toUserRecord(row) : null;
+  },
+
+  async setUsername(userId, username) {
+    const normalized = username.trim().toLowerCase();
+    if (!normalized || !Number.isInteger(userId) || userId <= 0) return false;
+    const owner = await usersRepo.findByUsername(normalized);
+    if (owner && owner.id !== userId) return false;
+    const db = await getPgDb();
+    const [updated] = await db
+      .update(schema.users)
+      .set({ username: normalized })
+      .where(eq(schema.users.id, userId))
+      .returning({ id: schema.users.id });
+    return Boolean(updated);
+  },
+
+  async updatePasswordHash(userId, passwordHash, options) {
+    const db = await getPgDb();
+    await db
+      .update(schema.users)
+      .set({ passwordHash, mustChangePassword: options?.mustChangePassword ?? false })
+      .where(eq(schema.users.id, userId));
   },
 };
 
@@ -789,6 +830,15 @@ const rolesRepo: RoleRepository = {
       .from(schema.userRoles)
       .where(eq(schema.userRoles.userId, userId));
     return normalizeRoles(rows.map((row) => row.role));
+  },
+
+  async grantRole(userId, role) {
+    if (!Number.isInteger(userId) || userId <= 0 || !role.trim()) return;
+    const db = await getPgDb();
+    await db
+      .insert(schema.userRoles)
+      .values({ userId, role: role.trim() })
+      .onConflictDoNothing();
   },
 };
 

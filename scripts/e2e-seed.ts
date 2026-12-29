@@ -11,7 +11,16 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { hash } from "bcryptjs";
-import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_DB_DIR } from "../e2e/support/e2e-admin";
+import {
+  E2E_ADMIN_EMAIL,
+  E2E_ADMIN_PASSWORD,
+  E2E_DB_DIR,
+  E2E_NORMAL_USER_EMAIL,
+  E2E_NORMAL_USER_PASSWORD,
+  E2E_SUPER_ADMIN_EMAIL,
+  E2E_SUPER_ADMIN_PASSWORD,
+  E2E_SUPER_ADMIN_USERNAME,
+} from "../e2e/support/e2e-admin";
 
 function fail(message: string): never {
   console.error(`[e2e-seed] refused: ${message}`);
@@ -46,6 +55,28 @@ async function main() {
   });
   const db = await getPgDb();
   await db.insert(schema.userRoles).values({ userId: admin.id, role: "admin" }).onConflictDoNothing();
+
+  // Ordinary learner (learner role is added by createUser) for the
+  // admin-nav/API denial checks.
+  await repos.users.createUser({
+    name: "کاربر آزمایشی عادی",
+    email: E2E_NORMAL_USER_EMAIL,
+    passwordHash: await hash(E2E_NORMAL_USER_PASSWORD, 10),
+  });
+
+  // Super Admin analogue of the env-provisioned account: username login,
+  // super_admin role, and the forced first-login password change pending.
+  const superAdmin = await repos.users.createUser({
+    name: "مدیر ارشد آزمایشی",
+    email: E2E_SUPER_ADMIN_EMAIL,
+    username: E2E_SUPER_ADMIN_USERNAME,
+    passwordHash: await hash(E2E_SUPER_ADMIN_PASSWORD, 10),
+    mustChangePassword: true,
+  });
+  await db
+    .insert(schema.userRoles)
+    .values({ userId: superAdmin.id, role: "super_admin" })
+    .onConflictDoNothing();
 
   console.log("[e2e-seed] disposable database prepared (migrations applied, admin created).");
   process.exit(0);
