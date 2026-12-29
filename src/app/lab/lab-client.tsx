@@ -77,6 +77,11 @@ const modeLabels: Record<LabMode, string> = {
   htmlcss: "HTML+CSS",
 };
 
+/** A NovaVerse challenge opened from the lab (boss step or friend duel). */
+type NovaChallenge =
+  | { kind: "boss"; bossKey: string; stepKey: string; label: string }
+  | { kind: "duel"; duelId: number; label: string };
+
 interface LabWorkspaceProps {
   scope: string;
   /** Draft owner: `guest` or `user:<id>` — drafts never cross accounts. */
@@ -84,6 +89,7 @@ interface LabWorkspaceProps {
   mode: LabMode;
   exercise: { slug: string; title: string; description: string; expectedHint: string; hint?: string; starterCode: string } | null;
   theme: "vs-dark" | "light";
+  challenge?: NovaChallenge | null;
 }
 
 /**
@@ -115,7 +121,7 @@ function computeInitialBuffers(
   return storage ? loadLabDrafts(storage, ownerKey, scope, fallback) : fallback;
 }
 
-function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspaceProps) {
+function LabWorkspace({ scope, ownerKey, mode, exercise, theme, challenge = null }: LabWorkspaceProps) {
   const [buffers, setBuffers] = useState<CodeBuffers>(() => computeInitialBuffers(ownerKey, scope, mode, exercise));
   // First paint previews the actual restored/starter buffers, not the mode
   // template — previously the template flashed for 500ms until the debounced
@@ -129,6 +135,8 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
   const [checkResult, setCheckResult] = useState<"idle" | "pass" | "fail">("idle");
   const [savedAt, setSavedAt] = useState<string>("");
   const [codeStatus, setCodeStatus] = useState<string | null>(null);
+  const [challengeStatus, setChallengeStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [challengePending, setChallengePending] = useState(false);
 
   const exerciseProgress = useExerciseProgress(exercise?.slug ?? "");
 
@@ -249,6 +257,66 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
     }
   };
 
+  /**
+   * Forward the editor snapshot to the NovaVerse endpoint. The server re-runs
+   * the exercise check itself — this call only *reports* the attempt, so a
+   * failing local check never turns into server XP.
+   */
+  const submitChallenge = async (snapshot: string) => {
+    if (!challenge) return;
+    setChallengePending(true);
+    setChallengeStatus(null);
+    try {
+      const endpoint =
+        challenge.kind === "boss" ? "/api/novaverse/bosses/submit" : `/api/novaverse/duels/${challenge.duelId}/submit`;
+      const body =
+        challenge.kind === "boss"
+          ? { bossKey: challenge.bossKey, stepKey: challenge.stepKey, code: snapshot }
+          : { code: snapshot };
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        passed?: boolean;
+        awardedXp?: number;
+        awardedCoins?: number;
+        message?: string;
+        error?: string;
+        bossDefeated?: boolean;
+      };
+      if (!response.ok || payload.ok === false) {
+        setChallengeStatus({
+          tone: "error",
+          text:
+            payload.error === "unauthorized"
+              ? "برای ثبت نتیجه در نواورس باید وارد حساب شوی."
+              : payload.error === "rate_limited"
+                ? "درخواست‌ها زیاد شده؛ کمی بعد دوباره بررسی کن."
+                : "سرور این کد را نپذیرفت؛ خروجی بررسی را ببین و اصلاح کن.",
+        });
+        return;
+      }
+      if (payload.passed) {
+        setChallengeStatus({
+          tone: "ok",
+          text: `${payload.message ?? "ارزیابی سرور موفق بود."}${
+            payload.awardedXp ? ` (+${payload.awardedXp} XP${payload.awardedCoins ? ` / +${payload.awardedCoins} سکه` : ""})` : ""
+          }${payload.bossDefeated ? " — باس شکست خورد!" : ""}`,
+        });
+      } else {
+        setChallengeStatus({ tone: "error", text: payload.message ?? "ارزیابی سرور این کد را قبول نکرد؛ اصلاحش کن." });
+      }
+    } catch {
+      setChallengeStatus({ tone: "error", text: "ارتباط با سرور برقرار نشد؛ دوباره تلاش کن." });
+    } finally {
+      setChallengePending(false);
+    }
+  };
+
   const runCheck = () => {
     if (!exercise) {
       setCheckResult("idle");
@@ -261,6 +329,7 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
     void recordSubmissionAction({ exerciseSlug: exercise.slug, code: JSON.stringify(buffers), status: passed ? "pass" : "fail" })
       .then(() => setHistoryKey((key) => key + 1))
       .catch(() => {});
+    if (challenge && passed) void submitChallenge(JSON.stringify(buffers));
   };
 
   const editorProps = {
@@ -287,8 +356,29 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
     </div>
   );
 
+  const challengeBanner = challenge ? (
+    <div className="mt-4 rounded-2xl border border-primary/35 bg-primary/5 px-4 py-3" role="status">
+      <p className="text-[11px] font-bold text-primary">
+        چالش نواورس: {challenge.label}
+      </p>
+      <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+        با «بررسی» کد، همین کد به سرور نواورس فرستاده می‌شود و ارزیابی واقعی انجام می‌گیرد. بدون بررسی موفق، امتیازی ثبت نمی‌شود.
+      </p>
+      {challengePending ? <p className="mt-1 text-[10px] text-muted-foreground">در حال ارسال به سرور…</p> : null}
+      {challengeStatus ? (
+        <p className={`mt-1 text-[10px] font-semibold ${challengeStatus.tone === "ok" ? "text-success" : "text-error"}`}>
+          {challengeStatus.text}
+        </p>
+      ) : null}
+      <Link href={challenge.kind === "boss" ? "/novaverse/bosses" : "/novaverse/leagues"} className="mt-1 inline-block text-[10px] font-semibold text-primary hover:underline">
+        بازگشت به {challenge.kind === "boss" ? "نبرد باس" : "دوئل‌ها"} ←
+      </Link>
+    </div>
+  ) : null;
+
   return (
     <>
+      {challengeBanner}
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
         {/* Editor — 60% on desktop (RTL: first grid column is on the right) */}
         <section className="space-y-4 lg:col-span-3">
@@ -389,6 +479,19 @@ function LabContent({ exercises }: { exercises: LessonExerciseItem[] }) {
   const unsupportedExercise = Boolean(selectedExercise && !foundExercise);
   const invalidExercise = Boolean(exerciseSlug && !selectedExercise);
 
+  const novaVerseKind = searchParams.get("novaverse");
+  const novaChallenge: NovaChallenge | null =
+    foundExercise && novaVerseKind === "boss" && searchParams.get("boss") && searchParams.get("step")
+      ? {
+          kind: "boss",
+          bossKey: String(searchParams.get("boss")),
+          stepKey: String(searchParams.get("step")),
+          label: `نبرد باس — ${foundExercise.title}`,
+        }
+      : foundExercise && novaVerseKind === "duel" && Number(searchParams.get("duel")) > 0
+        ? { kind: "duel", duelId: Number(searchParams.get("duel")), label: `دوئل دوستانه — ${foundExercise.title}` }
+        : null;
+
   const [freeMode, setFreeMode] = useState<LabMode>("htmlcss");
   const [theme, setTheme] = useState<"vs-dark" | "light">("vs-dark");
 
@@ -463,6 +566,7 @@ function LabContent({ exercises }: { exercises: LessonExerciseItem[] }) {
             ownerKey={ownerKey}
             mode={mode}
             theme={theme}
+            challenge={novaChallenge}
             exercise={
               foundExercise
                 ? {

@@ -34,6 +34,7 @@ import { createPgAdminContentRepository } from "./postgres-content-admin";
 import { createPgBlogRepository } from "./postgres-blog";
 import { createPgLearningRepository } from "./postgres-learning";
 import { createPgCertificateRepository, createPgProjectRepository } from "./postgres-projects";
+import { createPgNovaVerseRepository } from "./postgres-novaverse";
 import { createPgSearchRepository } from "./postgres-search";
 import type {
   AdminOverviewStats,
@@ -1012,5 +1013,6 @@ export function createPostgresRepositories(): AppRepositories {
     search: createPgSearchRepository(),
     projects: createPgProjectRepository(),
     certificates: createPgCertificateRepository(),
+    novaverse: createPgNovaVerseRepository(),
   };
 }

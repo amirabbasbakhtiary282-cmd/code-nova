@@ -7,6 +7,7 @@ import { ScrollProgress } from "@/components/ui/scroll-progress";
 import { AnnouncementBanner } from "@/components/ui/announcement-banner";
 import { getPublicSiteSettings } from "@/server/services/public-settings";
 import { canSeeAdminPanel } from "@/server/authz/session";
+import { isNovaVerseEnabled } from "@/features/novaverse/config";
 import "./globals.css";
 import "./design-system.css";
 
@@ -51,7 +52,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <a href="#main-content" className="skip-link">پرش به محتوای اصلی</a>
           <ScrollProgress />
           <AnnouncementBanner text={announcementBanner} />
-          <Header canAccessAdmin={canAccessAdmin} />
+          <Header canAccessAdmin={canAccessAdmin} novaVerseEnabled={isNovaVerseEnabled()} />
           <div id="main-content">{children}</div>
           <Footer />
         </Providers>

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getActiveAccount } from "@/server/authz/account";
 import { DisabledAccountNotice } from "@/components/auth/disabled-account-notice";
 import ProfileClient from "./profile-client";
+import { isNovaVerseEnabled } from "@/features/novaverse/config";
 
 // Same boundary as /dashboard: the proxy admits any session, this page
 // confirms the account is enabled before rendering member-only content.
@@ -15,5 +16,5 @@ export default async function ProfilePage() {
   if (access.status === "disabled") {
     return <DisabledAccountNotice />;
   }
-  return <ProfileClient />;
+  return <ProfileClient novaVerseEnabled={isNovaVerseEnabled()} />;
 }

@@ -22,7 +22,13 @@ const baseNavItems = [
   { href: "/portfolio", label: "Portfolio" },
 ];
 
-export function Header({ canAccessAdmin = false }: { canAccessAdmin?: boolean }) {
+export function Header({
+  canAccessAdmin = false,
+  novaVerseEnabled = false,
+}: {
+  canAccessAdmin?: boolean;
+  novaVerseEnabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const { data: session, status } = useSession();
@@ -61,12 +67,13 @@ export function Header({ canAccessAdmin = false }: { canAccessAdmin?: boolean })
           { href: "/path", label: "مسیر یادگیری" },
           { href: "/projects", label: "پروژه‌ها" },
           { href: "/certificates", label: "گواهی‌نامه‌ها" },
+          ...(novaVerseEnabled ? [{ href: "/novaverse", label: "نواورس" }] : []),
           { href: "/dashboard", label: "داشبورد" },
           ...(canAccessAdmin ? [{ href: "/admin", label: "پنل مدیریت" }] : []),
           { href: "/profile", label: "پروفایل" },
         ]
       : baseNavItems),
-    [isAuthenticated, canAccessAdmin],
+    [isAuthenticated, canAccessAdmin, novaVerseEnabled],
   );
 
   const handleSignOut = () => {

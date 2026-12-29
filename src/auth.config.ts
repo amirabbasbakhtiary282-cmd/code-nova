@@ -59,7 +59,8 @@ export const authConfig = {
         pathname.startsWith("/admin") ||
         pathname.startsWith("/path") ||
         pathname.startsWith("/onboarding") ||
-        pathname.startsWith("/notifications");
+        pathname.startsWith("/notifications") ||
+        pathname.startsWith("/novaverse");
       if (!isProtected || session?.user) return true;
 
       // When TLS terminates at the preview/reverse proxy, Next's internal URL

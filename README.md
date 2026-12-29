@@ -102,6 +102,13 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
   نشانگر پیشرفت مطالعه، زمان مطالعه، اشتراک‌گذاری، منابع، مقالات مرتبط و
   JSON-LD. فیلتر دسته و جست‌وجوی درون‌بلاگ؛ feedهای For You/Latest/Popular،
   دنبال‌کردن، لایک، کامنت و پاسخ، گزارش محتوا، اعلان دنبال‌کننده جدید
+- NovaVerse (`/novaverse`): دنیای پیشرفت روی همان فعالیت بررسی‌شده — نقشهٔ جهان با
+  دروازه‌های سطح/مهارت، مأموریت روزانه/هفتگی/داستانی/فصلی، شاخه‌های مهارتی،
+  باس‌های چندمرحله‌ای (کد واقعی در آزمایشگاه با ارزیابی سرور + آزمون پایان دوره)،
+  دستاوردهای یک‌بار‌مصرف، فروشگاه صرفاً ظاهری، لیگ هفتگی با گروه‌بندی منصفانه و
+  ناشناس‌بودن پیش‌فرض، دوستان/دوئل/گروه، مربی قاعده‌محور با شواهد شفاف و فصل‌های
+  ۸ هفته‌ای. دفتر XP یکتا در `novaverse_xp_events`، سقف روزانه داخل تراکنش،
+  kill switch با `NOVAVERSE_ENABLED=false` — جزئیات: `docs/NOVAVERSE.md`
 - PWA: manifest + Service Worker نسخه‌دار (`codenova-v3`) با offline fallback
   (`/offline`)؛ پاسخ‌های `no-store`/`private` هرگز کش نمی‌شوند
 - SEO: `/sitemap.xml` (در زمان درخواست؛ درخت دوره/درس از فایل‌های محتوا +
@@ -127,7 +134,7 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 - Web Push در production نیازمند کلیدهای VAPID است (بدون آن، اعلان in-app کامل کار می‌کند)
 
 ## ساختار کلیدی
-- `src/app`: routeها (marketing، auth، learn، lab، dashboard، api)
+- `src/app`: routeها (marketing، auth، learn، lab، dashboard، novaverse، api)
 - `src/components`: UI، layout، learning
 - `src/features/progress`: store کلاینت + hooks + server actions + sync
 - `src/server`: repositories، services (لایه منطق سمت سرور)

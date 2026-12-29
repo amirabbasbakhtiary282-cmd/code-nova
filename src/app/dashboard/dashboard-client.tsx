@@ -26,10 +26,11 @@ interface NextStepCard {
   percent: number;
 }
 
-export default function DashboardClient({ exercises, onboardingPrompt, nextStep }: {
+export default function DashboardClient({ exercises, onboardingPrompt, nextStep, novaVerseEnabled = false }: {
   exercises: LessonExerciseItem[];
   onboardingPrompt: boolean;
   nextStep: NextStepCard | null;
+  novaVerseEnabled?: boolean;
 }) {
   const { data: session } = useSession();
   const progress = useUserProgress();
@@ -154,6 +155,32 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
           </Card>
         ))}
       </div>
+
+      {novaVerseEnabled ? (
+        <section aria-labelledby="novaverse-entry-title" className="mb-6">
+          <div className="gradient-card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary" aria-hidden>
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 id="novaverse-entry-title" className="text-sm font-extrabold text-foreground">
+                  نواورس — دنیای پیشرفت تو
+                </h2>
+                <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+                  سطح {activity.level} · {activity.xp} XP · مأموریت، باس و لیگ، همه بر پایهٔ فعالیت بررسی‌شده.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/novaverse"
+              className="inline-flex min-h-10 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-4 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              ورود به نواورس <ChevronLeft className="h-4 w-4" aria-hidden />
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       <section aria-labelledby="daily-missions-title" className="mb-6">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">

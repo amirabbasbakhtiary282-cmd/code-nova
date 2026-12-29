@@ -3,12 +3,12 @@
 // the database. Counting only stored activity keeps badges honest.
 import { lessonsByCourse } from "@/content/courses";
 import { calcStreak } from "@/lib/streak";
+import { levelFromXp, xpIntoLevel } from "./level";
 import type { UserProgress } from "@/features/progress/types";
 import {
   XP_PER_COURSE_COMPLETED,
   XP_PER_EXERCISE,
   XP_PER_LESSON,
-  XP_PER_LEVEL,
   XP_PER_UNIQUE_QUIZ_PASS,
   evaluateAchievements,
   type ActivityStats,
@@ -93,8 +93,9 @@ export function computeDashboardStats(progress: UserProgress): DashboardStats {
     quizzesPassed * XP_PER_UNIQUE_QUIZ_PASS +
     coursesCompleted * XP_PER_COURSE_COMPLETED;
 
-  const level = Math.floor(xp / XP_PER_LEVEL) + 1;
-  const xpIntoLevel = xp % XP_PER_LEVEL;
+  // Same curve as the server-side NovaVerse ledger (see ./level.ts).
+  const level = levelFromXp(xp);
+  const xpInto = xpIntoLevel(xp);
 
   const activity: ActivityStats = {
     lessonsCompleted: completedLessons,
@@ -107,7 +108,7 @@ export function computeDashboardStats(progress: UserProgress): DashboardStats {
     bookmarksSaved: bookmarks.length,
     xp,
     level,
-    xpIntoLevel,
+    xpIntoLevel: xpInto,
     totalLessons: totalLessonCount,
     completionPercent: totalLessonCount === 0 ? 0 : Math.round((completedLessons / totalLessonCount) * 100),
   };
