@@ -36,6 +36,7 @@ import {
   type NovaLessonContext,
   type NovaRequest,
   type NovaResponse,
+  type NovaSource,
   type NovaSuggestion,
 } from "@/server/ai/types";
 import { LEARNING_PATHS } from "@/lib/learning-shared";
@@ -78,6 +79,8 @@ function suggestionsFor(intent: NovaIntent): NovaSuggestion[] {
     case "tutor":
       return [
         { label: "راهنمایی مرحله‌ای", intent: "tutor.hint", message: "گام 1" },
+        { label: "توضیح سه‌سطحی", intent: "tutor.levels", message: "" },
+        { label: "جست‌وجو در محتوای کدنوا", intent: "tutor.search", message: "" },
         { label: "سؤال تمرینی بساز", intent: "quiz.generate", message: "تمرین بساز" },
       ];
     case "code":
@@ -189,6 +192,7 @@ async function buildRuntime(
     totalQuizzes: attempts.length,
     weakTopics,
     strongTopics,
+    topicStats: [...topicStats.entries()].map(([topic, s]) => ({ topic, correct: s.correct, wrong: s.wrong })),
   };
 
   return {
@@ -249,6 +253,31 @@ function stripQuizAnswers(intent: NovaIntent, structured: unknown): unknown {
       return { id: opt.id, text: opt.text };
     }),
   };
+}
+
+const SOURCE_KINDS = new Set(["lesson", "concept", "article", "exercise", "course", "catalog"]);
+
+/** Pull validated grounding sources/confidence out of an engine structured payload. */
+function extractGrounding(structured: unknown): { sources?: NovaSource[]; confidence?: number } {
+  if (!structured || typeof structured !== "object") return {};
+  const s = structured as Record<string, unknown>;
+  const rawSources = Array.isArray(s.sources) ? s.sources : [];
+  const sources = rawSources
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item) => ({
+      kind: String(item.kind ?? ""),
+      title: typeof item.title === "string" ? item.title.slice(0, 200) : "",
+      href: typeof item.href === "string" && item.href.startsWith("/") ? item.href.slice(0, 300) : undefined,
+      score: typeof item.score === "number" && Number.isFinite(item.score) ? Math.min(1, Math.max(0, item.score)) : 0,
+    }))
+    .filter((item) => SOURCE_KINDS.has(item.kind) && item.title.length > 0)
+    .map((item) => ({ ...item, kind: item.kind as "lesson" | "concept" | "article" | "exercise" | "course" | "catalog" }))
+    .slice(0, 8);
+  const confidence =
+    typeof s.confidence === "number" && Number.isFinite(s.confidence)
+      ? Math.min(1, Math.max(0, s.confidence))
+      : undefined;
+  return { ...(sources.length ? { sources } : {}), ...(confidence !== undefined ? { confidence } : {}) };
 }
 
 /** Fetch published-lesson grounding server-side; client context is never trusted as facts. */
@@ -359,7 +388,7 @@ export async function askNova(
   }
 
   // 5) Provider call (internal by default; external only when keyed).
-  let answer: { text: string; structured?: unknown };
+  let answer: { text: string; structured?: unknown; model?: string };
   try {
     answer = await provider.ask(request, runtime);
   } catch {
@@ -368,11 +397,18 @@ export async function askNova(
   }
 
   const safeText = guardOutput(answer.text).redacted;
+  // The answering provider's own model wins over the chain head's model, so a
+  // fallback to the internal engine is never mislabeled as an external model.
+  const answeringModel = answer.model ?? provider.model;
   const response = buildNovaResponse(
     request,
-    { text: safeText, structured: stripQuizAnswers(request.intent, answer.structured) },
-    provider.model,
+    { text: safeText, structured: stripQuizAnswers(request.intent, answer.structured), model: answeringModel },
+    answeringModel,
   );
+  response.engineKind = answeringModel === "codenova-internal" ? "internal" : "external";
+  const grounded = extractGrounding(answer.structured);
+  if (grounded.sources) response.sources = grounded.sources;
+  if (typeof grounded.confidence === "number") response.confidence = grounded.confidence;
   response.suggestions = suggestionsFor(request.intent);
 
   // 6) Durable accounting — metadata only, never message content or PII.

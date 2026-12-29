@@ -5,7 +5,7 @@ import { getRepositories } from "@/server/repositories";
 import { askNova } from "@/server/services/nova-ai";
 import { getNovaConfig } from "@/server/ai/config";
 import { peekNovaUsage } from "@/server/ai/usage";
-import { parseNovaRequest } from "@/server/ai/provider";
+import { getNovaProviderStatus, parseNovaRequest } from "@/server/ai/provider";
 import { capabilityForIntent, NOVA_CAPABILITIES } from "@/server/ai/types";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +33,8 @@ export async function GET() {
     modelLabel: config.modelLabel,
     externalEnabled: config.externalEnabled,
     capabilities: [...NOVA_CAPABILITIES],
+    // Secret-free provider chain status (kinds/models/priority only).
+    providers: getNovaProviderStatus().providers,
     quota: peekNovaUsage(access.account.id),
   });
 }

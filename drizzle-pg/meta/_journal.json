@@ -57,6 +57,13 @@
       "when": 1798493670117,
       "tag": "0007_projects_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798525961114,
+      "tag": "0008_blog_editorial",
+      "breakpoints": true
     }
   ]
 }

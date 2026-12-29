@@ -18,6 +18,7 @@ const baseNavItems = [
   { href: "/lab", label: "آزمایشگاه" },
   { href: "/exercises", label: "تمرین‌ها" },
   { href: "/blog", label: "وبلاگ" },
+  { href: "/nova", label: "Nova AI" },
   { href: "/portfolio", label: "Portfolio" },
 ];
 

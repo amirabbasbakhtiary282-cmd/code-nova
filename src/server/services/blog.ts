@@ -246,11 +246,63 @@ export async function getPostForViewer(slug: string, viewerId: number | null, vi
   return getRepositories().blog.getPostBySlug(slug, viewerId, viewerCanModerate);
 }
 
-export async function listFeed(feed: string, viewerId: number | null, page: number): Promise<{ feed: BlogFeed; page: number; result: BlogPostListResult }> {
+export async function listFeed(
+  feed: string,
+  viewerId: number | null,
+  page: number,
+  opts: { category?: string; search?: string; kind?: "editorial" | "community" } = {},
+): Promise<{ feed: BlogFeed; page: number; result: BlogPostListResult }> {
   const parsedFeed = (BLOG_FEEDS as readonly string[]).includes(feed) ? (feed as BlogFeed) : "latest";
   const pageSafe = Number.isInteger(page) && page >= 1 ? Math.min(page, MAX_PAGE) : 1;
-  const result = await getRepositories().blog.listFeed({ feed: parsedFeed, viewerId, page: pageSafe, pageSize: BLOG_PAGE_SIZE });
+  const category = opts.category && /^[a-z0-9-]{1,40}$/.test(opts.category) ? opts.category : undefined;
+  const search = opts.search ? stripControlChars(opts.search).trim().slice(0, MAX_SEARCH) || undefined : undefined;
+  const result = await getRepositories().blog.listFeed({
+    feed: parsedFeed,
+    viewerId,
+    page: pageSafe,
+    pageSize: BLOG_PAGE_SIZE,
+    category,
+    search: search || undefined,
+    kind: opts.kind,
+  });
   return { feed: parsedFeed, page: pageSafe, result };
+}
+
+/** Published editorial (newsroom) articles, optionally filtered — the media rail of /blog. */
+export async function listEditorialArticles(opts: { category?: string; search?: string; page?: number; pageSize?: number } = {}) {
+  const { result } = await listFeed("latest", null, opts.page ?? 1, {
+    category: opts.category,
+    search: opts.search,
+    kind: "editorial",
+  });
+  return result;
+}
+
+/**
+ * Related published posts for an article page: same category first, then
+ * shared tags. Falls back to the newest published posts when nothing matches.
+ */
+export async function listRelatedPosts(post: BlogPostDetail, limit = 3): Promise<BlogPostSummary[]> {
+  const repos = getRepositories();
+  const byCategory = post.category
+    ? await repos.blog.listFeed({ feed: "latest", viewerId: null, page: 1, pageSize: 12, category: post.category })
+    : null;
+  const picked: BlogPostSummary[] = [];
+  const seen = new Set<string>([post.id]);
+  const take = (items: BlogPostSummary[]) => {
+    for (const item of items) {
+      if (picked.length >= limit) return;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      picked.push(item);
+    }
+  };
+  if (byCategory) take(byCategory.items);
+  if (picked.length < limit) {
+    const latest = await repos.blog.listFeed({ feed: "latest", viewerId: null, page: 1, pageSize: 12 });
+    take(latest.items);
+  }
+  return picked;
 }
 
 export async function listOwnPosts() {

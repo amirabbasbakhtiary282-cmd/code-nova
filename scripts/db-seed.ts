@@ -23,7 +23,7 @@ async function main() {
 
   const counts = await seedPgDatabase();
   console.log(
-    `[db:seed] upserted ${counts.courses} courses, ${counts.lessons} lessons, ${counts.exercises} exercises`,
+    `[db:seed] upserted ${counts.courses} courses, ${counts.lessons} lessons, ${counts.exercises} exercises, ${counts.blogArticles} editorial blog articles`,
   );
 }
 

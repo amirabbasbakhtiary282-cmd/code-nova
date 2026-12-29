@@ -220,6 +220,91 @@ export function explainAlgorithm(name: string): { title: string; explanation: st
   return { title: entry.title, explanation: entry.explanation, complexity: entry.complexity };
 }
 
+export interface ComplexityReport {
+  totalLines: number;
+  nonEmptyLines: number;
+  maxLineLength: number;
+  averageLineLength: number;
+  /** Deepest bracket (braces) or indentation (Python) nesting, 0-based levels. */
+  maxNestingDepth: number;
+  /** 1 + decisions(if/for/while/case/catch/&&/||/ternary) — a transparent proxy. */
+  cyclomaticProxy: number;
+  decisionCount: number;
+  longLines: number;
+  /** 0..100, starts at 100 and subtracts published penalties (see notes). */
+  readabilityScore: number;
+  band: "خوانا" | "قابل قبول" | "نیازمند بهبود" | "پیچیده";
+  notes: string[];
+}
+
+/**
+ * Deterministic complexity/readability metrics. Every number is a simple,
+ * inspectable count over the submitted text — no model, no execution. The
+ * readability score is a penalty ledger (each deduction is listed in notes)
+ * so the learner can see exactly why the score is what it is.
+ */
+export function analyzeComplexity(code: string, hint?: string): ComplexityReport {
+  const lang = detectLanguage(code, hint);
+  const lines = code.split("\n");
+  const nonEmpty = lines.filter((l) => l.trim().length > 0);
+  const lengths = nonEmpty.map((l) => l.length);
+  const maxLineLength = lengths.length ? Math.max(...lengths) : 0;
+  const averageLineLength = lengths.length ? Math.round((lengths.reduce((a, b) => a + b, 0) / lengths.length) * 10) / 10 : 0;
+  const longLines = lengths.filter((l) => l > 120).length;
+
+  // Nesting: brace depth for C-family, 4-space indent levels for Python.
+  let maxNestingDepth = 0;
+  if (lang === "python") {
+    for (const line of nonEmpty) {
+      const indent = line.length - line.replace(/^ +/, "").length;
+      maxNestingDepth = Math.max(maxNestingDepth, Math.floor(indent / 4));
+    }
+  } else {
+    let depth = 0;
+    for (const ch of code) {
+      if (ch === "{") depth += 1;
+      else if (ch === "}") depth = Math.max(0, depth - 1);
+      maxNestingDepth = Math.max(maxNestingDepth, depth);
+    }
+  }
+
+  const decisionCount =
+    (code.match(/\b(if|else\s+if|for|while|case|catch)\b/g)?.length ?? 0) +
+    (code.match(/&&|\|\|/g)?.length ?? 0) +
+    (code.match(/\?\s*[^:?\n]+:/g)?.length ?? 0);
+  const cyclomaticProxy = 1 + decisionCount;
+
+  let score = 100;
+  const notes: string[] = [];
+  const penalize = (points: number, note: string) => {
+    score -= points;
+    notes.push(`${note} (−${points})`);
+  };
+  if (longLines > 0) penalize(Math.min(20, longLines * 2), `${longLines} خط با بیش از ۱۲۰ نویسه`);
+  if (maxNestingDepth > 3) penalize(Math.min(20, (maxNestingDepth - 3) * 5), `عمق تودرتویی ${maxNestingDepth} لایه`);
+  if (cyclomaticProxy > 10) penalize(Math.min(30, (cyclomaticProxy - 10) * 2), `شاخص تصمیم‌های پیچیده ${cyclomaticProxy} (بیش از ۱۰)`);
+  if (nonEmpty.length > 200) penalize(10, `بیش از ۲۰۰ خط مؤثر (${nonEmpty.length} خط) — تقسیم به بخش‌های کوچک‌تر`);
+  if (averageLineLength > 100) penalize(10, `میانگین طول خط ${averageLineLength} نویسه`);
+  if (notes.length === 0) notes.push("جریمهٔ خوانایی‌ای اعمال نشد؛ طول خطوط، تودرتویی و تصمیم‌ها در بازهٔ سالم‌اند.");
+  const readabilityScore = Math.max(0, Math.min(100, score));
+  const band: ComplexityReport["band"] =
+    readabilityScore >= 80 ? "خوانا" : readabilityScore >= 60 ? "قابل قبول" : readabilityScore >= 40 ? "نیازمند بهبود" : "پیچیده";
+
+  return {
+    totalLines: lines.length,
+    nonEmptyLines: nonEmpty.length,
+    maxLineLength,
+    averageLineLength,
+    maxNestingDepth,
+    cyclomaticProxy,
+    decisionCount,
+    longLines,
+    readabilityScore,
+    band,
+    notes,
+  };
+}
+
 /** Entry used by the capability router. */
 export function runCodeEngine(
   action: string,
@@ -264,6 +349,17 @@ export function runCodeEngine(
       return {
         text: ex ? `مثال (${ex.language}):\n${ex.code}\n${ex.caption}` : "برای این موضوع مثال آماده‌ای ندارم؛ بخشی از درس را بفرستید تا روی آن مثال بسازم.",
         structured: ex,
+      };
+    }
+    case "complexity": {
+      const r = analyzeComplexity(code, lang);
+      return {
+        text:
+          `پیچیدگی کد (${lang}): ${r.nonEmptyLines} خط مؤثر، عمق تودرتویی ${r.maxNestingDepth}، ` +
+          `شاخص تصمیم ${r.cyclomaticProxy}، طولانی‌ترین خط ${r.maxLineLength} نویسه.\n` +
+          `امتیاز خوانایی: ${r.readabilityScore}/۱۰۰ (${r.band})\n` +
+          r.notes.map((n) => `• ${n}`).join("\n"),
+        structured: r,
       };
     }
     case "algorithm": {
