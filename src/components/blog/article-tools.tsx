@@ -80,7 +80,7 @@ export function TableOfContents({ entries }: { entries: TocEntry[] }) {
               href={`#${entry.id}`}
               aria-current={activeId === entry.id ? "true" : undefined}
               className={cn(
-                "block rounded-lg px-2 py-1.5 text-[13px] leading-6 transition-colors",
+                "block rounded-[1.1rem] px-2 py-1.5 text-[13px] leading-6 transition-colors",
                 entry.level === 3 && "ps-5",
                 activeId === entry.id
                   ? "bg-primary/10 font-bold text-primary"
@@ -130,7 +130,7 @@ export function ShareButtons({ title }: { title: string }) {
       <button
         type="button"
         onClick={copyLink}
-        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-foreground transition hover:border-primary/40"
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-[1.35rem] border border-border bg-surface px-3 text-xs font-semibold text-foreground transition hover:border-primary/40"
       >
         {copied ? <Check className="h-4 w-4 text-primary" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
         {copied ? "لینک کپی شد" : "کپی لینک مقاله"}
@@ -138,7 +138,7 @@ export function ShareButtons({ title }: { title: string }) {
       <button
         type="button"
         onClick={nativeShare}
-        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-foreground transition hover:border-primary/40"
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-[1.35rem] border border-border bg-surface px-3 text-xs font-semibold text-foreground transition hover:border-primary/40"
       >
         <Share2 className="h-4 w-4" aria-hidden /> اشتراک‌گذاری
       </button>

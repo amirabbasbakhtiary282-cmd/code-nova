@@ -35,14 +35,17 @@
    because a status transition revalidates the page and unmounts the button
    that reported it, and the Lab spec inserts its line with a single input
    event instead of per-character typing that Monaco dropped under load.
-8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
-   skeletons, page transitions) ⏳
+8. Advanced motion & UX pass ◐ (reveal/stagger, shared skeletons,
+   sticky sections, reduced-motion ✅; parallax deferred)
 9. Additional public pages: pricing, about, roadmap, faq, contact,
    changelog ⏳ (profile exists; **Nova Blog is live** in Phase 3: /blog, /blog/[slug],
    /blog/author/[username], /blog/me, /notifications)
 10. Secure code runner architecture (isolated execution) ⏳
-11. Nova AI internal intelligence engine ⏳ (Phase 2 of the development roadmap)
-12. Project ecosystem, portfolio & certificates ⏳
+11. Nova AI internal intelligence engine ✅ (provider chain + TF-IDF retrieval
+   with sources/confidence, three-level tutor, code complexity, mastery
+   estimates, `/nova` hub; external providers optional server-side — PR #16)
+12. Project ecosystem, portfolio & certificates ✅ (projects + milestones,
+   public portfolio, certificates with public verification + QR)
 13. Learning paths (incl. WordPress import) ✅ (curated Persian paths + deterministic engine + «این را بلدم»;
     WordPress import still ⏳)
 14. Notifications ✅ (per-category in-app + Web Push wiring; VAPID keys required to actually deliver),

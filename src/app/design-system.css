@@ -19,9 +19,9 @@
 
   --border: 220 20% 85%;
   --ring: 217 91% 45%;
-  --radius: 1rem;
-  --radius-lg: 1.5rem;
-  --radius-xl: 2rem;
+  --radius: 1.25rem;
+  --radius-lg: 1.75rem;
+  --radius-xl: 2.25rem;
 
   --header-bg: 0 0% 100%;
   --header-alpha: 0.88;
@@ -137,10 +137,13 @@ textarea:focus-visible,
   position: sticky;
   top: 0;
   z-index: 40;
-  border-bottom: 1px solid hsl(var(--border) / 0.8);
-  background: rgba(var(--header-bg), var(--header-alpha));
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+  background:
+    radial-gradient(circle at 12% 0%, hsl(var(--primary) / 0.1), transparent 34rem),
+    rgba(var(--header-bg), var(--header-alpha));
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+  box-shadow: 0 12px 32px -24px rgba(2, 6, 23, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
   padding-top: env(safe-area-inset-top);
 }
 
@@ -159,7 +162,7 @@ textarea:focus-visible,
   min-height: 2.75rem;
   align-items: center;
   gap: 0.65rem;
-  border-radius: 0.75rem;
+  border-radius: 999px;
   color: hsl(var(--foreground));
   text-decoration: none;
 }
@@ -179,8 +182,8 @@ textarea:focus-visible,
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  border-radius: 0.65rem;
-  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
   color: hsl(var(--muted-foreground));
   font-size: 0.875rem;
   font-weight: 500;
@@ -210,9 +213,10 @@ textarea:focus-visible,
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 0.75rem;
-  background: transparent;
+  border: 1px solid hsl(var(--border) / 0.55);
+  border-radius: 999px;
+  background: hsl(var(--surface) / 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   color: hsl(var(--muted-foreground));
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
@@ -291,34 +295,38 @@ textarea:focus-visible,
 }
 
 .surface-card {
-  border: 1px solid hsl(var(--border) / 0.9);
+  border: 1px solid hsl(var(--border) / 0.78);
   border-radius: var(--radius-lg);
-  background: hsl(var(--surface));
-  box-shadow: var(--shadow-soft);
+  background:
+    radial-gradient(circle at 100% 0%, hsl(var(--primary) / 0.055), transparent 26rem),
+    linear-gradient(155deg, hsl(var(--surface) / 0.92), hsl(var(--surface-elevated) / 0.72));
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.055);
 }
 .surface-card--raised {
-  box-shadow: var(--shadow-depth);
+  box-shadow: var(--shadow-depth), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .surface-card--soft {
-  background: hsl(var(--surface) / 0.82);
+  background: hsl(var(--surface) / 0.72);
   box-shadow: none;
 }
 .gradient-card {
-  border: 1px solid hsl(var(--primary) / 0.25);
+  border: 1px solid hsl(var(--primary) / 0.28);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(circle at 100% 0%, hsl(var(--primary) / 0.14), transparent 24rem),
-    linear-gradient(135deg, hsl(var(--surface)), hsl(var(--surface-elevated) / 0.75));
-  box-shadow: var(--shadow-depth);
+    radial-gradient(circle at 100% 0%, hsl(var(--primary) / 0.17), transparent 26rem),
+    radial-gradient(circle at 0% 100%, hsl(var(--secondary-accent) / 0.1), transparent 24rem),
+    linear-gradient(135deg, hsl(var(--surface) / 0.94), hsl(var(--surface-elevated) / 0.78));
+  box-shadow: var(--shadow-depth), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .field {
   width: 100%;
   min-height: 3rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 0.85rem;
-  background: hsl(var(--surface));
-  padding: 0.7rem 0.9rem;
+  border: 1px solid hsl(var(--border) / 0.9);
+  border-radius: 999px;
+  background: linear-gradient(180deg, hsl(var(--surface) / 0.96), hsl(var(--surface-elevated) / 0.55));
+  padding: 0.7rem 1.15rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 0.875rem;
@@ -342,6 +350,7 @@ textarea:focus-visible,
 }
 textarea.field {
   min-height: 7rem;
+  border-radius: 1.5rem;
   resize: vertical;
 }
 select.field {
@@ -374,8 +383,8 @@ select.field {
 }
 
 .code-panel {
-  border: 1px solid hsl(var(--border));
-  border-radius: 1rem;
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 1.35rem;
   background: hsl(var(--code-bg));
   color: hsl(var(--code-foreground));
   overflow: hidden;
@@ -404,8 +413,8 @@ select.field {
 }
 .preview-panel {
   overflow: hidden;
-  border: 1px solid hsl(var(--border));
-  border-radius: 1rem;
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 1.35rem;
   background: hsl(var(--surface));
 }
 .preview-panel__header {
@@ -454,7 +463,7 @@ select.field {
 .lesson-prose blockquote {
   margin: 1.25rem 0;
   border-inline-start: 3px solid hsl(var(--primary));
-  border-radius: 0.5rem;
+  border-radius: 1rem;
   background: hsl(var(--primary) / 0.06);
   padding: 0.75rem 1rem;
   color: hsl(var(--muted-foreground));
@@ -487,7 +496,9 @@ select.field {
 .app-footer {
   margin-top: clamp(3rem, 7vw, 6rem);
   border-top: 1px solid hsl(var(--border));
-  background: hsl(var(--surface) / 0.72);
+  background:
+    radial-gradient(circle at 85% 0%, hsl(var(--primary) / 0.07), transparent 28rem),
+    hsl(var(--surface) / 0.72);
 }
 .footer-inner {
   display: grid;
@@ -549,8 +560,8 @@ select.field {
   display: flex;
   min-height: 3rem;
   align-items: center;
-  border-radius: 0.75rem;
-  padding: 0.65rem 0.8rem;
+  border-radius: 999px;
+  padding: 0.65rem 1rem;
   color: hsl(var(--muted-foreground));
   font-size: 0.9rem;
   text-decoration: none;

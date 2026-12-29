@@ -10,9 +10,13 @@ const courseLinks = [
 const productLinks = [
   { href: "/lab", label: "آزمایشگاه" },
   { href: "/exercises", label: "تمرین‌ها" },
+  { href: "/nova", label: "Nova AI" },
   { href: "/path", label: "مسیر یادگیری" },
+  { href: "/projects", label: "پروژه‌های من" },
+  { href: "/portfolio", label: "نمونه‌کارها" },
+  { href: "/certificates", label: "گواهی‌نامه‌ها" },
   { href: "/search", label: "جست‌وجو" },
-  { href: "/blog", label: "وبلاگ نووا" },
+  { href: "/blog", label: "رسانهٔ کدنوا" },
   { href: "/dashboard", label: "داشبورد" },
 ];
 

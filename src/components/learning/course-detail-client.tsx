@@ -99,7 +99,7 @@ export function CourseDetailClient({ course, lessons, nextCourseTitle, finalExam
 
             <div className="mt-4 space-y-3">
               {visibleLessons.length === 0 ? (
-                <p className="rounded-xl border border-border bg-surface-elevated p-6 text-center text-sm text-muted-foreground">درسی با این عبارت پیدا نشد.</p>
+                <p className="rounded-[1.35rem] border border-border bg-surface-elevated p-6 text-center text-sm text-muted-foreground">درسی با این عبارت پیدا نشد.</p>
               ) : null}
               {visibleLessons.map((lesson) => {
                 const globalIndex = lessons.findIndex((item) => item.id === lesson.id);
@@ -110,7 +110,7 @@ export function CourseDetailClient({ course, lessons, nextCourseTitle, finalExam
                 const status = isCompleted ? "کامل" : locked ? "قفل" : "در حال";
 
                 return (
-                  <div key={lesson.id} className="rounded-xl border border-border bg-surface-elevated/45 p-4 transition-colors hover:border-primary/30">
+                  <div key={lesson.id} className="rounded-[1.35rem] border border-border bg-surface-elevated/45 p-4 transition-colors hover:border-primary/30">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">

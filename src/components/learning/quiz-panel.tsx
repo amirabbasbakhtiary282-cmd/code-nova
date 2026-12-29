@@ -144,7 +144,7 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
                 <fieldset
                   key={question.id}
                   aria-labelledby={`quiz-prompt-${question.id}`}
-                  className="rounded-lg border border-border bg-surface-elevated/45 p-4"
+                  className="rounded-[1.1rem] border border-border bg-surface-elevated/45 p-4"
                 >
                   <legend className="sr-only">سؤال {index + 1}</legend>
                   <p id={`quiz-prompt-${question.id}`} className="text-sm font-semibold text-foreground">
@@ -165,7 +165,7 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
                       return (
                         <label
                           key={option.id}
-                          className={`cursor-pointer rounded-lg border px-3 py-2 text-right text-xs leading-relaxed transition-colors ${
+                          className={`cursor-pointer rounded-[1.1rem] border px-3 py-2 text-right text-xs leading-relaxed transition-colors ${
                             active
                               ? "border-primary/60 bg-primary/15 text-primary"
                               : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -193,7 +193,7 @@ export function QuizPanel({ quizType, courseSlug, lessonSlug, questions }: QuizP
           </div>
 
           {error ? (
-            <p role="alert" className="mt-3 rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+            <p role="alert" className="mt-3 rounded-[1.1rem] border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
               {error}
             </p>
           ) : null}
@@ -230,7 +230,7 @@ function QuizResultView({
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4">
       <div
-        className={`flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 ${
+        className={`flex flex-wrap items-center justify-between gap-4 rounded-[1.35rem] border p-4 ${
           passed ? "border-success/30 bg-success/10" : "border-warning/30 bg-warning/10"
         }`}
       >
@@ -280,7 +280,7 @@ function QuizResultView({
         {result.answers.map((answer, index) => (
           <div
             key={answer.questionId}
-            className={`rounded-lg border p-3 text-xs leading-relaxed ${
+            className={`rounded-[1.1rem] border p-3 text-xs leading-relaxed ${
               answer.correct ? "border-success/25 bg-success/5" : "border-error/25 bg-error/5"
             }`}
           >

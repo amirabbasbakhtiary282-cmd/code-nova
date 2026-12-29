@@ -89,7 +89,7 @@ export default async function AdminBlogPage({
           ) : (
             <ul className="flex flex-col gap-4">
               {reviewQueue.map((post) => (
-                <li key={post.id} className="rounded-2xl border border-border bg-surface p-4">
+                <li key={post.id} className="rounded-[1.75rem] border border-border bg-surface p-4">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                     <Link href={`/blog/author/${post.author.username}`} className="font-semibold text-foreground/80 hover:text-primary">{post.author.displayName}</Link>
                     <span aria-hidden>·</span>
@@ -145,7 +145,7 @@ export default async function AdminBlogPage({
               <option value="hidden">مخفی</option>
             </select>
           </label>
-          <button type="submit" className="inline-flex min-h-12 items-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-foreground hover:border-primary/40 hover:text-primary">اعمال</button>
+          <button type="submit" className="liquid-action min-h-12 px-5">اعمال</button>
         </form>
 
         {posts.items.length === 0 ? (
@@ -155,7 +155,7 @@ export default async function AdminBlogPage({
             {posts.items.map((post) => {
               const badge = statusBadge[post.status as BlogPostStatus];
               return (
-                <li key={post.id} className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-elevated/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={post.id} className="flex flex-col gap-2 rounded-[1.35rem] border border-border/70 bg-surface-elevated/40 p-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -220,7 +220,7 @@ export default async function AdminBlogPage({
           ) : (
             <ul className="flex flex-col gap-3">
               {reports.items.map((report) => (
-                <li key={report.id} className="rounded-2xl border border-border bg-surface p-4">
+                <li key={report.id} className="rounded-[1.75rem] border border-border bg-surface p-4">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                     <Badge variant={report.isAppeal ? "info" : "warning"}>{reasonLabel[report.reason]}</Badge>
                     {report.isAppeal ? <Badge variant="info">اعتراض نویسنده</Badge> : null}

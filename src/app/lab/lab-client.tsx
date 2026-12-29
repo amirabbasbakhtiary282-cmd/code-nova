@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { exerciseHrefFor, isBrowserRunnerLanguage, type LessonExerciseItem } from "@/content/courses";
 import { useExerciseProgress } from "@/features/progress/hooks";
 import { recordSubmissionAction } from "@/features/personal/actions";
@@ -127,6 +128,7 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
   const [consoleLogs, setConsoleLogs] = useState<Array<{ level: "log" | "warn" | "error"; text: string }>>([]);
   const [checkResult, setCheckResult] = useState<"idle" | "pass" | "fail">("idle");
   const [savedAt, setSavedAt] = useState<string>("");
+  const [codeStatus, setCodeStatus] = useState<string | null>(null);
 
   const exerciseProgress = useExerciseProgress(exercise?.slug ?? "");
 
@@ -210,6 +212,42 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
   };
 
   const [historyKey, setHistoryKey] = useState(0);
+
+  // Ctrl/Cmd+Enter runs the preview instantly, wherever focus is in the
+  // workspace (Monaco keeps its own keybindings; this only adds the run).
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey)) return;
+      event.preventDefault();
+      setPreviewDoc(buildSrcDoc(mode, buffers));
+      const storage = browserDraftStorage();
+      if (storage) saveLabDrafts(storage, ownerKey, scope, buffers);
+      setSavedAt(new Date().toLocaleTimeString("fa-IR"));
+      setRuntimeErrors([]);
+      setConsoleLogs([]);
+      setIframeKey((key) => key + 1);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [mode, buffers, ownerKey, scope]);
+
+  const copyCodeForNova = async () => {
+    const combined =
+      mode === "htmlcss"
+        ? `<!-- HTML -->\n${buffers.html}\n\n/* CSS */\n${buffers.css}`
+        : mode === "javascript"
+          ? buffers.js
+          : mode === "css"
+            ? buffers.css
+            : buffers.html;
+    try {
+      if (!navigator.clipboard) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(combined);
+      setCodeStatus("کد در کلیپ‌بورد کپی شد؛ در Nova Code جای‌گذاری کن تا پیچیدگی و خوانایی‌اش را تحلیل کند.");
+    } catch {
+      setCodeStatus("کپی خودکار در این مرورگر ممکن نشد؛ کد را دستی انتخاب و کپی کن، سپس در Nova Code جای‌گذاری کن.");
+    }
+  };
 
   const runCheck = () => {
     if (!exercise) {
@@ -320,8 +358,12 @@ function LabWorkspace({ scope, ownerKey, mode, exercise, theme }: LabWorkspacePr
             {exerciseProgress.completed ? "تمرین قبلاً ثبت شده" : "این تمرین را حل کردم"}
           </Button>
         ) : null}
+        <Button variant="outline" onClick={() => void copyCodeForNova()}>کپی کد برای Nova</Button>
+        <ButtonLink href="/nova?tool=code.complexity#nova-panel" variant="outline">تحلیل در Nova Code</ButtonLink>
         {savedAt ? <span className="text-xs text-muted-foreground">آخرین ذخیره: {savedAt}</span> : null}
+        <span className="text-[11px] text-muted-foreground">میانبر اجرای فوری: Ctrl/Cmd + Enter</span>
       </div>
+      {codeStatus ? <p role="status" className="mt-2 text-xs leading-6 text-muted-foreground">{codeStatus}</p> : null}
 
       {checkResult === "pass" ? <p role="status" className="mt-2 text-sm text-success">بررسی ساده موفق بود ✅</p> : null}
       {checkResult === "fail" ? <p role="status" className="mt-2 text-sm text-error">بررسی ساده رد شد. کد را با راهنما تطبیق بده.</p> : null}

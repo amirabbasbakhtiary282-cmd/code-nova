@@ -26,7 +26,7 @@ export function TrendChart({ title, points, hint }: { title: string; points: Tre
       </div>
       {hint ? <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p> : null}
       {total === 0 ? (
-        <p className="mt-6 rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+        <p className="mt-6 rounded-[1.35rem] border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
           در این بازهٔ زمانی داده‌ای ثبت نشده است.
         </p>
       ) : (

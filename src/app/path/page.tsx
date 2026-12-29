@@ -55,7 +55,7 @@ export default async function LearningPathPage() {
         <Card className="mb-6 border-primary/25 bg-primary/5 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 items-start gap-4">
-              <span className="rounded-2xl border border-primary/25 bg-primary/10 p-3"><GraduationCap className="h-6 w-6 text-primary" aria-hidden /></span>
+              <span className="rounded-[1.75rem] border border-primary/25 bg-primary/10 p-3"><GraduationCap className="h-6 w-6 text-primary" aria-hidden /></span>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">گام بعدی پیشنهادی — مسیر «{view.primaryPath?.definition.title}»</p>
                 <p className="mt-1 text-lg font-extrabold text-foreground">{next.title}</p>
@@ -110,7 +110,7 @@ export default async function LearningPathPage() {
                     }[node.state];
                     const locked = node.state === "locked";
                     return (
-                      <li key={node.slug} className={cn("flex items-start gap-3 rounded-2xl border p-4", locked ? "border-border/60 opacity-75" : "border-border")}>
+                      <li key={node.slug} className={cn("flex items-start gap-3 rounded-[1.75rem] border p-4", locked ? "border-border/60 opacity-75" : "border-border")}>
                         <span aria-hidden className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-xs font-bold tabular-nums text-muted-foreground">
                           {node.state === "completed" ? "✓" : index + 1}
                         </span>
@@ -157,7 +157,7 @@ export default async function LearningPathPage() {
               <li>قفل هر دوره با پیش‌نیازهای همان دوره مشخص می‌شود.</li>
               <li>«این را بلدم» دوره را رد می‌کند و پیش‌نیاز دوره‌های بعد را باز می‌کند — بدون امتیاز و بدون تیک تکمیل.</li>
               <li>پیشرفت از تعداد درس‌های واقعاً تکمیل‌شده حساب می‌شود.</li>
-              <li>تصمیم‌گیری قطعی و توضیح‌پذیر است؛ هوش مصنوعی فقط در آینده نقش پیشنهاددهنده خواهد داشت.</li>
+              <li>تصمیم‌گیری قطعی و توضیح‌پذیر است؛ Nova Path همین شواهد را به زبان ساده خلاصه می‌کند و قدم بعدی را با دلیل پیشنهاد می‌دهد.</li>
             </ul>
             <p className="mt-3">اطلاعات پروفایل یادگیری‌ات خصوصی است و از همین صفحه یا پروفایل قابل حذف است.</p>
             <Link href="/onboarding" className="mt-1 inline-block font-semibold text-primary hover:underline">مدیریت پروفایل یادگیری ←</Link>

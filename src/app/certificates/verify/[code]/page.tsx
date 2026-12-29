@@ -56,7 +56,7 @@ export default async function VerifyCertificatePage({ params }: { params: Promis
 
   return (
     <main className="page-container page-container--narrow">
-      <div className="certificate-print rounded-2xl border border-border bg-surface p-6 sm:p-8" dir="rtl">
+      <div className="certificate-print rounded-[1.75rem] border border-border bg-surface p-6 sm:p-8" dir="rtl">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs tracking-wide text-muted-foreground">CodeNova — گواهی اتمام دوره</p>
@@ -72,19 +72,19 @@ export default async function VerifyCertificatePage({ params }: { params: Promis
         </p>
 
         <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-          <div className="rounded-xl border border-border px-4 py-3">
+          <div className="rounded-[1.35rem] border border-border px-4 py-3">
             <dt className="text-xs text-muted-foreground">نام دارنده</dt>
             <dd className="mt-1 font-semibold">{result.learnerName}</dd>
           </div>
-          <div className="rounded-xl border border-border px-4 py-3">
+          <div className="rounded-[1.35rem] border border-border px-4 py-3">
             <dt className="text-xs text-muted-foreground">دوره</dt>
             <dd className="mt-1 font-semibold">{result.courseTitle}</dd>
           </div>
-          <div className="rounded-xl border border-border px-4 py-3">
+          <div className="rounded-[1.35rem] border border-border px-4 py-3">
             <dt className="text-xs text-muted-foreground">تاریخ صدور</dt>
             <dd className="mt-1 font-semibold">{issuedLabel}</dd>
           </div>
-          <div className="rounded-xl border border-border px-4 py-3">
+          <div className="rounded-[1.35rem] border border-border px-4 py-3">
             <dt className="text-xs text-muted-foreground">کد تأیید</dt>
             <dd className="mt-1 font-mono text-xs font-semibold" dir="ltr" style={{ textAlign: "right" }}>
               {result.code}
@@ -94,7 +94,7 @@ export default async function VerifyCertificatePage({ params }: { params: Promis
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
           {qrDataUrl ? (
-            <div className="rounded-xl border border-border bg-white p-2">
+            <div className="rounded-[1.35rem] border border-border bg-white p-2">
               <Image src={qrDataUrl} alt="QR کد تأیید گواهی" width={132} height={132} unoptimized />
             </div>
           ) : null}

@@ -40,7 +40,7 @@ export function AdminCard({ title, description, children, className }: {
   className?: string;
 }) {
   return (
-    <Card className={cn("p-5", className)}>
+    <Card className={cn("liquid-card p-5", className)}>
       <h2 className="text-base font-bold text-foreground">{title}</h2>
       {description ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p> : null}
       <div className="mt-4">{children}</div>

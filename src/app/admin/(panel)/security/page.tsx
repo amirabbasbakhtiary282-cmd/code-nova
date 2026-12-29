@@ -94,7 +94,7 @@ export default async function AdminSecurityPage({ searchParams }: { searchParams
             />
             <p className="text-[11px] text-muted-foreground">فقط حروف کوچک لاتین، عدد، نقطه، خط تیره و زیرخط؛ برای دیدن همه، خالی بگذارید.</p>
           </div>
-          <button type="submit" className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-foreground hover:border-primary/40 hover:text-primary">
+          <button type="submit" className="liquid-action px-5">
             اعمال فیلتر
           </button>
           {actionPrefix ? (
@@ -120,7 +120,7 @@ export default async function AdminSecurityPage({ searchParams }: { searchParams
 
       {page && page.items.length > 0 ? (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <div className="overflow-x-auto rounded-[1.75rem] border border-border">
             <table className="w-full min-w-[44rem] text-right text-sm">
               <thead className="bg-surface">
                 <tr className="text-xs text-muted-foreground">

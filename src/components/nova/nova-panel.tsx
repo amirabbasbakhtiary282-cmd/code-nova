@@ -146,15 +146,17 @@ interface NovaPanelProps {
   lessonSlug?: string;
   /** Preselect a tool mode (used by the standalone /nova hub via ?tool=). */
   initialIntent?: NovaIntent;
+  /** Prefilled question from global search (?q=) — user still presses send. */
+  initialQuery?: string;
   /** Standalone hub rendering: copy speaks about the whole catalog, not one lesson. */
   standalone?: boolean;
 }
 
-export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = false }: NovaPanelProps) {
+export function NovaPanel({ courseSlug, lessonSlug, initialIntent, initialQuery, standalone = false }: NovaPanelProps) {
   const [mode, setMode] = useState<ModeDef>(
     () => MODES.find((m) => m.intent === initialIntent) ?? MODES[0],
   );
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => (initialQuery ?? "").trim().slice(0, 500));
   const [codeInput, setCodeInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -321,6 +323,11 @@ export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = 
         ))}
       </div>
       <p className="mt-2 text-xs text-muted-foreground">{mode.hint}</p>
+      {initialQuery?.trim() ? (
+        <p className="mt-2 text-[11px] leading-5 text-muted-foreground" role="status">
+          عبارت جست‌وجویت با تو آمده است؛ ویرایشش کن یا «ارسال به Nova» را بزن.
+        </p>
+      ) : null}
 
       {CODE_ONLY_INTENTS.has(mode.intent) ? (
         <label className="mt-4 block">
@@ -399,7 +406,7 @@ export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = 
       ) : null}
 
       {quiz ? (
-        <div className="mt-5 rounded-xl border border-border bg-surface-elevated p-4">
+        <div className="mt-5 rounded-[1.35rem] border border-border bg-surface-elevated p-4">
           <p className="text-sm font-semibold leading-7">{quiz.question}</p>
           <div className="mt-3 space-y-2">
             {quiz.options.map((opt) => (
@@ -409,7 +416,7 @@ export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = 
                 disabled={loading || quizPicked !== null}
                 onClick={() => pickQuizOption(opt.id)}
                 aria-pressed={quizPicked === opt.id}
-                className="flex w-full items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm leading-7 transition hover:border-primary/50 disabled:cursor-default disabled:opacity-80"
+                className="flex w-full items-start gap-2 rounded-[1.1rem] border border-border bg-surface px-3 py-2 text-right text-sm leading-7 transition hover:border-primary/50 disabled:cursor-default disabled:opacity-80"
               >
                 <Badge variant={quizPicked === opt.id ? "primary" : "neutral"}>{opt.id}</Badge>
                 <span>{opt.text}</span>
@@ -422,18 +429,18 @@ export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = 
       ) : null}
 
       {quizExplanation ? (
-        <div className="mt-4 whitespace-pre-wrap rounded-xl border border-success/30 bg-success/5 p-4 text-sm leading-7" role="status">
+        <div className="mt-4 whitespace-pre-wrap rounded-[1.35rem] border border-success/30 bg-success/5 p-4 text-sm leading-7" role="status">
           {quizExplanation}
         </div>
       ) : response && mode.intent !== "quiz.generate" ? (
         <div className="mt-5 space-y-3">
-          <div className="whitespace-pre-wrap rounded-xl border border-border bg-surface-elevated p-4 text-sm leading-7" role="status">
+          <div className="whitespace-pre-wrap rounded-[1.35rem] border border-border bg-surface-elevated p-4 text-sm leading-7" role="status">
             {response.text}
           </div>
           {findings && findings.length > 0 ? (
             <ul className="space-y-2">
               {findings.map((f, i) => (
-                <li key={i} className="flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm leading-6">
+                <li key={i} className="flex items-start gap-2 rounded-[1.1rem] border border-border px-3 py-2 text-sm leading-6">
                   {f.severity === "critical" ? (
                     <XCircle className="mt-1 h-4 w-4 shrink-0 text-error" aria-hidden />
                   ) : (
@@ -451,7 +458,7 @@ export function NovaPanel({ courseSlug, lessonSlug, initialIntent, standalone = 
             </ul>
           ) : null}
           {response.sources && response.sources.length > 0 ? (
-            <div className="rounded-xl border border-border bg-surface-elevated p-4">
+            <div className="rounded-[1.35rem] border border-border bg-surface-elevated p-4">
               <p className="text-xs font-bold text-foreground">
                 منابع این پاسخ در کدنوا
                 {confidencePercent !== null ? (

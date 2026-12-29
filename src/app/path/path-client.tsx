@@ -59,7 +59,7 @@ export function SkipCourseButton({ slug, skipped }: { slug: string; skipped: boo
             }
           })
         }
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-60"
+        className="liquid-action liquid-action--sm"
         title={skipped ? "برگرداندن دوره به حالت عادی" : "این دوره را بلدم — رد کن"}
       >
         {skipped ? <Undo2 className="h-3.5 w-3.5" aria-hidden /> : <SkipForward className="h-3.5 w-3.5" aria-hidden />}

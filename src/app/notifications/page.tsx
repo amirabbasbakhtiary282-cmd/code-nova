@@ -9,6 +9,7 @@ import { PageIntro } from "@/components/layout/page-intro";
 import { MarkAllReadButton } from "@/components/blog/mark-all-read";
 import { NotificationItem, type NotificationListItem } from "./notification-item";
 import { NotificationPreferences } from "./notification-preferences";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "اعلان‌ها — کدنوا",
@@ -17,7 +18,16 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function NotificationsPage() {
+type NotificationFilter = "all" | "unread" | "read";
+
+export default async function NotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const filterRaw = typeof params.filter === "string" ? params.filter : "all";
+  const filter: NotificationFilter = filterRaw === "unread" || filterRaw === "read" ? filterRaw : "all";
   const access = await getActiveAccount();
   if (access.status === "unauthenticated") {
     redirect("/login?callbackUrl=/notifications");
@@ -32,6 +42,7 @@ export default async function NotificationsPage() {
     getPushStatus(),
   ]);
   const unreadCount = notifications.filter((item) => !item.readAt).length;
+  const readCount = notifications.length - unreadCount;
   const items: NotificationListItem[] = notifications.map((item) => ({
     id: item.id,
     kind: item.kind,
@@ -41,6 +52,14 @@ export default async function NotificationsPage() {
     read: Boolean(item.readAt),
     createdAtIso: new Date(item.createdAt).toISOString(),
   }));
+  const visibleItems = items.filter((item) =>
+    filter === "all" ? true : filter === "unread" ? !item.read : item.read,
+  );
+  const filterOptions: Array<{ key: NotificationFilter; label: string; count: number }> = [
+    { key: "all", label: "همه", count: items.length },
+    { key: "unread", label: "خوانده‌نشده", count: unreadCount },
+    { key: "read", label: "خوانده‌شده", count: readCount },
+  ];
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
@@ -52,19 +71,48 @@ export default async function NotificationsPage() {
       />
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border p-10 text-center">
+        <div className="surface-card surface-card--soft flex flex-col items-center gap-3 border-dashed p-10 text-center">
           <BellOff className="h-8 w-8 text-muted-foreground" aria-hidden />
           <p className="text-sm leading-7 text-muted-foreground">
             هنوز اعلانی ندارید. با انتشار مقاله یا تعامل در وبلاگ نووا، اعلان‌ها اینجا ظاهر می‌شوند.
           </p>
-          <Link href="/blog" className="text-sm font-semibold text-primary hover:underline">رفتن به وبلاگ نووا</Link>
+          <Link href="/blog" className="liquid-action liquid-action--primary text-sm">رفتن به وبلاگ نووا</Link>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((notification) => (
-            <NotificationItem key={notification.id} notification={notification} />
-          ))}
-        </ul>
+        <>
+          <nav aria-label="فیلتر وضعیت اعلان‌ها" className="flex flex-wrap gap-2">
+            {filterOptions.map((option) => (
+              <Link
+                key={option.key}
+                href={`/notifications?filter=${option.key}`}
+                aria-current={filter === option.key ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-colors",
+                  filter === option.key
+                    ? "border-primary bg-primary/15 text-primary"
+                    : "border-border bg-surface/80 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                )}
+              >
+                {option.label}
+                <span className="rounded-full bg-surface-elevated px-1.5 py-0.5 text-[10px] tabular-nums" dir="ltr">
+                  {option.count.toLocaleString("fa-IR")}
+                </span>
+              </Link>
+            ))}
+          </nav>
+
+          {visibleItems.length === 0 ? (
+            <div className="surface-card surface-card--soft border-dashed p-8 text-center text-sm leading-7 text-muted-foreground" role="status">
+              در این دسته اعلانی نیست؛ «همه» را انتخاب کن تا فهرست کامل را ببینی.
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {visibleItems.map((notification) => (
+                <NotificationItem key={notification.id} notification={notification} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       <NotificationPreferences preferences={preferences} pushStatus={pushStatus} />

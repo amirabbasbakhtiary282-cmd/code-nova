@@ -17,5 +17,5 @@ export function Alert({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { variant?: Variant }) {
   const liveRole = role ?? (variant === "error" ? "alert" : variant === "success" ? "status" : undefined);
-  return <div role={liveRole} className={cn("rounded-xl border p-4 text-sm leading-relaxed", styles[variant], className)} {...props} />;
+  return <div role={liveRole} className={cn("rounded-[1.35rem] border p-4 text-sm leading-relaxed shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]", styles[variant], className)} {...props} />;
 }

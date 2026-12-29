@@ -34,7 +34,7 @@ export default async function NewBlogPostPage() {
         />
         <Link
           href="/blog/me"
-          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 text-sm font-bold text-primary hover:bg-primary/15"
+          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-[1.35rem] border border-primary/40 bg-primary/10 px-5 text-sm font-bold text-primary hover:bg-primary/15"
         >
           <PenLine className="h-4 w-4" aria-hidden /> ساخت پروفایل نویسنده (/blog/me)
         </Link>

@@ -64,7 +64,7 @@ export default async function AdminReportsPage() {
             <h2 className="text-sm font-bold text-foreground">پربازدیدترین دوره‌ها (بر اساس ثبت‌نام)</h2>
             <p className="mt-1 text-[11px] text-muted-foreground">بر اساس شمارش واقعی ردیف‌های enrollments — شامل دوره‌های پیش‌نویس هم می‌شود چون ثبت‌نام فقط روی دورهٔ منتشرشده ممکن است، عملاً دوره‌ها همه منتشرشده هستند.</p>
             {report.topCourses.length === 0 ? (
-              <p className="mt-6 rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+              <p className="mt-6 rounded-[1.35rem] border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
                 هنوز ثبت‌نامی در سیستم ثبت نشده است.
               </p>
             ) : (

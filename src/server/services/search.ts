@@ -8,6 +8,8 @@
 import { getRepositories } from "@/server/repositories";
 import type { SearchGroup, SearchHit, SearchResultType } from "@/server/repositories";
 import { LEARNING_PATHS } from "@/server/services/learning-paths";
+import { listPublicExercises } from "@/server/services/content-catalog";
+import { exerciseHrefFor, type LessonExerciseItem } from "@/content/courses";
 
 /**
  * TS mirror of the SQL normalize_search_text() — keep in sync.
@@ -77,6 +79,43 @@ export function searchLearningPaths(rawQuery: string, limit: number): SearchGrou
   return { type: "path", total: scored.length, hits };
 }
 
+/**
+ * Exercise search over the published content catalog. Exercises are typed
+ * content (lessons' exercise pairs projected through the content catalog),
+ * so they are scored here with the same Persian normalization instead of
+ * forcing a second FTS table. Title matches weigh triple; only published
+ * exercises (the catalog projection) are ever passed in.
+ */
+export function searchCatalogExercises(rawQuery: string, exercises: readonly LessonExerciseItem[], limit: number): SearchGroup {
+  const q = normalizeSearchText(rawQuery);
+  const tokens = q.split(" ").filter((t) => t.length > 0);
+  if (tokens.length === 0) return { type: "exercise", total: 0, hits: [] };
+
+  const scored = exercises
+    .map((exercise) => {
+      const titleTokens = normalizeSearchText(exercise.title).split(" ").filter(Boolean);
+      const bodyTokens = normalizeSearchText(
+        `${exercise.description} ${exercise.courseSlug} ${exercise.lessonSlug} ${exercise.language} ${exercise.expectedHint}`,
+      ).split(" ").filter(Boolean);
+      const score = scorePath(titleTokens, tokens) * 3 + scorePath(bodyTokens, tokens);
+      return { exercise, score };
+    })
+    .filter((item) => item.score > 0);
+
+  const hits: SearchHit[] = scored
+    .sort((a, b) => b.score - a.score || a.exercise.title.localeCompare(b.exercise.title, "fa"))
+    .slice(0, limit)
+    .map(({ exercise, score }) => ({
+      type: "exercise" as const,
+      title: exercise.title,
+      subtitle: `${exercise.difficulty === "easy" ? "تمرین آسان" : "تمرین چالشی"}${exercise.runnerAvailable ? " · قابل اجرا در آزمایشگاه کد" : " · همراه با راهنما در درس"}`,
+      url: exerciseHrefFor(exercise),
+      score,
+    }));
+
+  return { type: "exercise", total: scored.length, hits };
+}
+
 export interface GlobalSearchResult {
   query: string;
   groups: SearchGroup[];
@@ -92,7 +131,7 @@ export async function searchGlobal(rawQuery: string, type: SearchResultType | "a
   const query = normalizeSearchText(rawQuery);
   if (query.length < MIN_QUERY_LENGTH) return { query, groups: [], totalHits: 0 };
 
-  const wanted: SearchResultType[] = type === "all" ? ["course", "lesson", "path", "project", "post", "user"] : [type];
+  const wanted: SearchResultType[] = type === "all" ? ["course", "lesson", "exercise", "path", "project", "post", "user"] : [type];
   const groups: SearchGroup[] = [];
 
   for (const wantedType of wanted) {
