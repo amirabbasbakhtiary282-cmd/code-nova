@@ -43,6 +43,7 @@ import type {
   PublicExerciseItem,
   RestoreRevisionResult,
 } from "./types";
+import { CONTENT_STATUSES, CONTENT_STATUS_TRANSITIONS } from "./types";
 import type { Lesson } from "@/types";
 
 /** Escapes LIKE wildcards so a search for "100%" or "a_b" matches literally. */
@@ -93,7 +94,35 @@ async function snapshot(
 }
 
 function toStatus(raw: string): ContentStatus {
-  return raw === "draft" ? "draft" : "published";
+  // Only real lifecycle values pass; anything unexpected falls back to the
+  // safest state (draft) so unknown data can never look "published".
+  return (CONTENT_STATUSES as readonly string[]).includes(raw) ? (raw as ContentStatus) : "draft";
+}
+
+/** Audit action + snapshot note for one lifecycle transition of a lesson/exercise. */
+function contentTransitionAudit(
+  entity: "lesson" | "exercise",
+  from: ContentStatus,
+  to: ContentStatus,
+): { action: string; note: string } {
+  const label = entity === "lesson" ? "درس" : "تمرین";
+  switch (`${from}->${to}`) {
+    case "draft->in_review":
+      return { action: `admin.${entity}.submit_review`, note: `ارسال ${label} برای بازبینی` };
+    case "in_review->approved":
+      return { action: `admin.${entity}.approve`, note: `تأیید ${label}` };
+    case "in_review->draft":
+      return { action: `admin.${entity}.reject`, note: `رد بازبینی ${label} — بازگشت به پیش‌نویس` };
+    case "approved->published":
+      return { action: `admin.${entity}.publish`, note: `انتشار ${label}` };
+    case "approved->draft":
+      return { action: `admin.${entity}.revise`, note: `بازگشت ${label} برای بازبینی مجدد` };
+    case "published->draft":
+      return { action: `admin.${entity}.unpublish`, note: `لغو انتشار ${label}` };
+    default:
+      // Unreachable: the caller validates the transition first.
+      return { action: `admin.${entity}.status`, note: `تغییر وضعیت ${label}` };
+  }
 }
 
 function toAdminLessonRow(row: schema.LessonRow, courseSlug: string): AdminLessonRow {
@@ -398,12 +427,18 @@ export function createPgAdminContentRepository(): AdminContentRepository {
           const detail = toAdminLessonDetail(current, courseSlug, await revisionCount(txDb, "lesson", key));
           return { ok: true, changed: false, lesson: detail };
         }
+        const from = toStatus(current.status);
+        if (!CONTENT_STATUS_TRANSITIONS[from].includes(status)) {
+          return { ok: false, reason: "invalid_transition" };
+        }
 
-        await snapshot(txDb, actorId, "lesson", key, current as unknown as Record<string, unknown>, status === "published" ? "انتشار درس" : "بازگشت به پیش‌نویس");
+        const audit = contentTransitionAudit("lesson", from, status);
+        await snapshot(txDb, actorId, "lesson", key, current as unknown as Record<string, unknown>, audit.note);
         const [updated] = await txDb.update(schema.lessons).set({ status }).where(eq(schema.lessons.id, current.id)).returning();
-        await writeAudit(txDb, actorId, status === "published" ? "admin.lesson.publish" : "admin.lesson.unpublish", {
+        await writeAudit(txDb, actorId, audit.action, {
           courseSlug,
           lessonSlug,
+          from,
           status,
         });
         return {
@@ -553,11 +588,17 @@ export function createPgAdminContentRepository(): AdminContentRepository {
         if (current.status === status) {
           return { ok: true, changed: false, exercise: toAdminExerciseDetail(current, context, await revisionCount(txDb, "exercise", slug)) };
         }
+        const from = toStatus(current.status);
+        if (!CONTENT_STATUS_TRANSITIONS[from].includes(status)) {
+          return { ok: false, reason: "invalid_transition" };
+        }
 
-        await snapshot(txDb, actorId, "exercise", slug, current as unknown as Record<string, unknown>, status === "published" ? "انتشار تمرین" : "بازگشت به پیش‌نویس");
+        const audit = contentTransitionAudit("exercise", from, status);
+        await snapshot(txDb, actorId, "exercise", slug, current as unknown as Record<string, unknown>, audit.note);
         const [updated] = await txDb.update(schema.exercises).set({ status }).where(eq(schema.exercises.id, current.id)).returning();
-        await writeAudit(txDb, actorId, status === "published" ? "admin.exercise.publish" : "admin.exercise.unpublish", {
+        await writeAudit(txDb, actorId, audit.action, {
           exerciseSlug: slug,
+          from,
           status,
         });
         return { ok: true, changed: true, exercise: toAdminExerciseDetail(updated, context, await revisionCount(txDb, "exercise", slug)) };

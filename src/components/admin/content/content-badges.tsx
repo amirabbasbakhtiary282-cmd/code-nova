@@ -3,12 +3,25 @@ import type { ContentStatus } from "@/server/repositories/types";
 
 /** Publication state badge for lessons and exercises. Draft is never hidden silently. */
 export function ContentStatusBadge({ status }: { status: ContentStatus }) {
-  return status === "published" ? (
-    <Badge variant="success">منتشر</Badge>
-  ) : (
-    <Badge variant="warning">پیش‌نویس</Badge>
-  );
+  switch (status) {
+    case "published":
+      return <Badge variant="success">منتشر</Badge>;
+    case "in_review":
+      return <Badge variant="warning">در حال بازبینی</Badge>;
+    case "approved":
+      return <Badge variant="info">تأییدشده</Badge>;
+    default:
+      return <Badge variant="neutral">پیش‌نویس</Badge>;
+  }
 }
+
+/** Persian label for a lifecycle status (list filters, descriptions). */
+export const CONTENT_STATUS_LABELS: Record<ContentStatus, string> = {
+  draft: "پیش‌نویس",
+  in_review: "در حال بازبینی",
+  approved: "تأییدشده",
+  published: "منتشرشده",
+};
 
 export function formatContentDate(value: Date | string): string {
   const date = typeof value === "string" ? new Date(value) : value;

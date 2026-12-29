@@ -1,5 +1,28 @@
 # PROJECT CONTEXT — CodeNova
 
+> **Final-readiness session (2026-12-29, branch `arena/4d3f50af-code-nova`, base
+> `main` @ `cc1c003` = merge of PR #14):** audit + targeted completion pass.
+> Baseline re-verified green before changes (typecheck, lint, 411 Vitest,
+> qa:content/qa:quizzes/qa:db:pg, production build). Changes on this branch:
+> (1) dependency hardening — `npm audit` 12→7 findings via targeted overrides
+> (`postcss-selector-parser` 7.2.1, `mysql2` 3.27.0, `dompurify` 3.5.2); the
+> remaining 7 are dev-only tooling (prisma reference config chain, drizzle-kit/
+> esbuild) that never ship in the runtime bundle;
+> (2) standard error boundaries (`src/app/error.tsx`, `global-error.tsx`) and
+> SEO surfaces (`src/app/sitemap.ts` request-time with DB-optional fallback,
+> `src/app/robots.ts`, `NEXT_PUBLIC_SITE_URL`);
+> (3) profile account & security card (session expiry, honest stateless-JWT
+> explanation, sign-out-from-this-device, links to notification prefs and
+> project privacy);
+> (4) **Content Studio full lifecycle** `draft → in_review → approved →
+> published` with an explicit transition table enforced in the repository
+> transaction and author/reviewer permission separation
+> (`admin:content:review` added to the RBAC matrix; reviewer role = review tier
+> only). Tests: **413/413 Vitest** (+2 lifecycle/tier-separation suites),
+> typecheck/lint/build/QA all PASS; GitHub CI (4 jobs incl. Playwright
+> Chromium/Firefox/WebKit on PR #15) green. No production changes of any kind.
+> See `FINAL_READINESS_AUDIT.md` for the full report.
+
 > **Status of this document:** Verified during the Stage 0 repository audit
 > (2026-12-28) by reading the actual code, running the suite, and inspecting
 > merged PRs #10 and #11. Where a claim is based on a doc, it is cross-checked

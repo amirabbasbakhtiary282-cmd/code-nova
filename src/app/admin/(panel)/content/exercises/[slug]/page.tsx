@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { PageIntro } from "@/components/layout/page-intro";
-import { ConfirmAction } from "@/components/admin/confirm-action";
+import { LifecycleActions } from "@/components/admin/content/lifecycle-actions";
 import { ContentStatusBadge, DIFFICULTY_LABELS } from "@/components/admin/content/content-badges";
 import { ExerciseEditorForm } from "@/components/admin/content/exercise-editor-form";
 import { RevisionHistory } from "@/components/admin/content/revision-history";
@@ -24,6 +24,7 @@ export default async function AdminExerciseDetailPage({ params }: { params: Prom
   // Server-side permission check for this page, independent of the layout.
   const actor = await requireAdminPermission("admin:content:view");
   const canManage = can(actor.roles, "admin:content:manage");
+  const canReview = can(actor.roles, "admin:content:review");
 
   let exercise: Awaited<ReturnType<typeof getAdminExercise>> | null = null;
   let errorMessage: string | null = null;
@@ -111,30 +112,21 @@ export default async function AdminExerciseDetailPage({ params }: { params: Prom
             <p className="mt-1 text-xs leading-6 text-muted-foreground">
               {exercise.status === "published"
                 ? "این تمرین در فهرست تمرین‌ها و آزمایشگاه دیده می‌شود. لغو انتشار آن را پنهان می‌کند؛ ارسال‌های ثبت‌شده زبان‌آموزان حفظ می‌شود."
-                : "این تمرین «پیش‌نویس» است؛ در فهرست عمومی و آزمایشگاه دیده نمی‌شود. پس از کامل شدن محتوا می‌توانید آن را منتشر کنید."}
+                : exercise.status === "in_review"
+                  ? "این تمرین در انتظار بازبینی است؛ پس از تأیید بازبین قابل انتشار خواهد بود."
+                  : exercise.status === "approved"
+                    ? "این تمرین تأیید شده است و آماده انتشار است؛ هنوز در فهرست عمومی دیده نمی‌شود."
+                    : "این تمرین «پیش‌نویس» است؛ در فهرست عمومی و آزمایشگاه دیده نمی‌شود. چرخه انتشار: پیش‌نویس ← بازبینی ← تأیید ← انتشار."}
             </p>
-            {canManage ? (
-              <div className="mt-4">
-                <ConfirmAction
-                  action={setExerciseStatusAction}
-                  fields={{
-                    slug: exercise.slug,
-                    operation: exercise.status === "published" ? "unpublish" : "publish",
-                  }}
-                  triggerLabel={exercise.status === "published" ? "لغو انتشار تمرین" : "انتشار تمرین"}
-                  title={exercise.status === "published" ? "لغو انتشار تمرین" : "انتشار تمرین"}
-                  description={
-                    exercise.status === "published"
-                      ? `«${exercise.title}» از فهرست عمومی تمرین‌ها و آزمایشگاه کنار گذاشته می‌شود. ارسال‌های ثبت‌شده زبان‌آموزان حفظ می‌شود.`
-                      : `«${exercise.title}» بلافاصله در فهرست عمومی تمرین‌ها و آزمایشگاه نمایش داده می‌شود.`
-                  }
-                  confirmLabel={exercise.status === "published" ? "لغو انتشار" : "انتشار"}
-                  danger={exercise.status === "published"}
-                />
-              </div>
-            ) : (
-              <p className="mt-4 text-xs text-muted-foreground">برای تغییر انتشار به مجوز مدیریت محتوا نیاز دارید.</p>
-            )}
+            <LifecycleActions
+              action={setExerciseStatusAction}
+              baseFields={{ slug: exercise.slug }}
+              status={exercise.status}
+              entityLabel="تمرین"
+              title={exercise.title}
+              canManage={canManage}
+              canReview={canReview}
+            />
           </Card>
 
           <Card className="p-4 sm:p-6">

@@ -1,5 +1,15 @@
 # DEVELOPMENT ROADMAP — CodeNova
 
+> **Final-readiness session 2026-12-29 (branch `arena/4d3f50af-code-nova`,
+> base `main` @ `cc1c003`, PR #15):** audit + completion pass — dependency
+> audit fixes (12→7, remainder dev-only), error/404-500 boundaries, sitemap +
+> robots, account-security profile card, and the **Content Studio
+> Draft→Review→Approved→Published lifecycle with author/reviewer tier
+> separation** (`admin:content:review`). 413/413 Vitest, typecheck, lint,
+> qa:content/qa:quizzes/qa:db:pg, production build all PASS locally; GitHub CI
+> (incl. real Playwright Chromium/Firefox/WebKit) green. Full report:
+> `FINAL_READINESS_AUDIT.md`.
+
 > **Session update 2026-12-28 (branch `arena/060e2852-code-nova`, base `main` @ `4429662`):** Phase A baseline re-verified (typecheck/lint/full Vitest green before changes); **Phase C Nova AI** implemented (`4e3a602` — internal engines tutor/code/path/quiz/insights/feedback behind one provider seam, injection guard, secret redaction, quotas, `/api/nova`, lesson NovaPanel); **Phase D** projects/portfolio/certificates implemented (`66b0598` — migration 0007, owner-scoped repositories, completion-gated verified certificates with QR); **Phase G (partial)** PWA offline implemented (`2cdb68d` — privacy-safe sw.js v2, /offline, production SW registration, online-resync). Full suite: **404/404 Vitest**, typecheck, lint, `qa:content`, `qa:quizzes`, `drizzle-kit check`, production build all PASS. Remaining by design/limitation: external LLM providers stay disabled until an operator sets keyed env vars (internal engine is the honest default); server-side code runners for non-browser languages still need isolated-runner infrastructure (browser srcdoc lab is unaffected); full `/fa`–`/en` i18n routing is NOT yet implemented (Persian RTL remains the single locale); Playwright E2E remains blocked in this sandbox (owner directive: not a gate, never weakened).
 >
 > **Audited baseline:** 2026-12-28. Branch `arena/96b70f60-code-nova`

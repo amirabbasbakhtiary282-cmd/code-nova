@@ -24,9 +24,17 @@
    admin-role grants, data-driven user role management) ✅
    (`docs/ADMIN.md` + `docs/PROJECT_CONTEXT.md`).
    Done: `/admin/blog` is real ✅ (review queue, audited publish/reject/hide,
-   report resolution). Remaining: permanent account
-   deletion remains deferred; E2E is a known CI limitation (owner directive
-   2026-12-28) and not a gate.
+   report resolution). Content Studio now enforces the full lifecycle
+   **Draft → Review → Approved → Published** with author/reviewer permission
+   separation ✅ (PR #15, `admin:content:review`). Remaining: permanent account
+   deletion remains deferred. E2E: the sandbox cannot download Playwright
+   browsers (CDN blocked), but the **GitHub Actions E2E job runs real
+   Chromium/Firefox/WebKit suites and is green** (117/117, no flaky — PR #15
+   CI, SHA `af9a97b`). Two CI-only failures were fixed at the root, not
+   papered over: lifecycle confirmations are published to a page-level banner
+   because a status transition revalidates the page and unmounts the button
+   that reported it, and the Lab spec inserts its line with a single input
+   event instead of per-character typing that Monaco dropped under load.
 8. Advanced motion & UX pass (parallax, sticky sections, reduced-motion,
    skeletons, page transitions) ⏳
 9. Additional public pages: pricing, about, roadmap, faq, contact,

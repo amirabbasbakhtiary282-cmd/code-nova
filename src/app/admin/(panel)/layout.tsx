@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { forbidden, unauthorized } from "next/navigation";
 import { AdminNav } from "@/components/admin/admin-nav";
+import { AdminActionFeedback } from "@/components/admin/action-feedback";
 import { permissionsForRoles } from "@/server/authz/permissions";
 import { getAdminAccess } from "@/server/authz/session";
 
@@ -54,7 +55,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             <AdminNav granted={[...permissionsForRoles(access.roles)]} />
           </div>
         </aside>
-        <main className="min-w-0">{children}</main>
+        <main className="min-w-0">
+          {/* Admin action outcomes live above the page: a transition revalidates
+              the page and replaces the button that reported it. */}
+          <AdminActionFeedback />
+          {children}
+        </main>
       </div>
     </div>
   );

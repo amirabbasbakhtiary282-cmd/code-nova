@@ -4,8 +4,8 @@ import { ArrowRight, FileCode2, ListChecks } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { PageIntro } from "@/components/layout/page-intro";
-import { ConfirmAction } from "@/components/admin/confirm-action";
 import { ContentStatusBadge } from "@/components/admin/content/content-badges";
+import { LifecycleActions } from "@/components/admin/content/lifecycle-actions";
 import { LessonEditorForm } from "@/components/admin/content/lesson-editor-form";
 import { RevisionHistory } from "@/components/admin/content/revision-history";
 import { setLessonStatusAction } from "../../../actions";
@@ -35,6 +35,7 @@ export default async function AdminLessonDetailPage({ params }: { params: Promis
   // Server-side permission check for this page, independent of the layout.
   const actor = await requireAdminPermission("admin:content:view");
   const canManage = can(actor.roles, "admin:content:manage");
+  const canReview = can(actor.roles, "admin:content:review");
 
   let lesson: Awaited<ReturnType<typeof getAdminLesson>> | null = null;
   let errorMessage: string | null = null;
@@ -121,31 +122,21 @@ export default async function AdminLessonDetailPage({ params }: { params: Promis
             <p className="mt-1 text-xs leading-6 text-muted-foreground">
               {lesson.status === "published"
                 ? "این درس در مسیر یادگیری عمومی دیده می‌شود. لغو انتشار آن را پنهان می‌کند؛ پیشرفت ثبت‌شده زبان‌آموزان حفظ می‌شود."
-                : "این درس «پیش‌نویس» است؛ در سایت عمومی دیده نمی‌شود. پس از کامل شدن محتوا می‌توانید آن را منتشر کنید."}
+                : lesson.status === "in_review"
+                  ? "این درس در انتظار بازبینی است؛ پس از تأیید بازبین قابل انتشار خواهد بود."
+                  : lesson.status === "approved"
+                    ? "این درس تأیید شده است و آماده انتشار است؛ هنوز در سایت عمومی دیده نمی‌شود."
+                    : "این درس «پیش‌نویس» است؛ در سایت عمومی دیده نمی‌شود. چرخه انتشار: پیش‌نویس ← بازبینی ← تأیید ← انتشار."}
             </p>
-            {canManage ? (
-              <div className="mt-4">
-                <ConfirmAction
-                  action={setLessonStatusAction}
-                  fields={{
-                    courseSlug: lesson.courseSlug,
-                    lessonSlug: lesson.slug,
-                    operation: lesson.status === "published" ? "unpublish" : "publish",
-                  }}
-                  triggerLabel={lesson.status === "published" ? "لغو انتشار درس" : "انتشار درس"}
-                  title={lesson.status === "published" ? "لغو انتشار درس" : "انتشار درس"}
-                  description={
-                    lesson.status === "published"
-                      ? `«${lesson.title}» از مسیر یادگیری عمومی کنار گذاشته می‌شود؛ صفحه درس برای همه در دسترس نخواهد بود. پیشرفت ثبت‌شده زبان‌آموزان حفظ می‌شود.`
-                      : `«${lesson.title}» بلافاصله در مسیر یادگیری عمومی نمایش داده می‌شود و صفحه درس در دسترس خواهد بود.`
-                  }
-                  confirmLabel={lesson.status === "published" ? "لغو انتشار" : "انتشار"}
-                  danger={lesson.status === "published"}
-                />
-              </div>
-            ) : (
-              <p className="mt-4 text-xs text-muted-foreground">برای تغییر انتشار به مجوز مدیریت محتوا نیاز دارید.</p>
-            )}
+            <LifecycleActions
+              action={setLessonStatusAction}
+              baseFields={{ courseSlug: lesson.courseSlug, lessonSlug: lesson.slug }}
+              status={lesson.status}
+              entityLabel="درس"
+              title={lesson.title}
+              canManage={canManage}
+              canReview={canReview}
+            />
           </Card>
 
           <Card className="p-4 sm:p-6">

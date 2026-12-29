@@ -840,8 +840,27 @@ export interface AdminCourseRepository {
 
 /* ---------- Admin content studio (Phase 1): lessons & exercises ---------- */
 
-export type ContentStatus = "draft" | "published";
-export const CONTENT_STATUSES: readonly ContentStatus[] = ["draft", "published"];
+/**
+ * Content Studio publication lifecycle:
+ *   draft → in_review → approved → published
+ * Allowed transitions (enforced in the repository, one transaction):
+ *   draft → in_review      (author submits for review)
+ *   in_review → approved   (reviewer approves)
+ *   in_review → draft      (reviewer rejects)
+ *   approved → published   (reviewer/manager publishes)
+ *   approved → draft       (sent back for revision)
+ *   published → draft      (unpublish)
+ * Public projections only ever read `published`.
+ */
+export type ContentStatus = "draft" | "in_review" | "approved" | "published";
+export const CONTENT_STATUSES: readonly ContentStatus[] = ["draft", "in_review", "approved", "published"];
+
+export const CONTENT_STATUS_TRANSITIONS: Readonly<Record<ContentStatus, readonly ContentStatus[]>> = {
+  draft: ["in_review"],
+  in_review: ["approved", "draft"],
+  approved: ["published", "draft"],
+  published: ["draft"],
+};
 
 export interface AdminLessonRow {
   courseSlug: string;
@@ -911,7 +930,7 @@ export interface AdminLessonListResult {
 
 export type LessonMutationResult =
   | { ok: true; changed: boolean; lesson: AdminLessonDetail }
-  | { ok: false; reason: "not_found" | "slug_taken" };
+  | { ok: false; reason: "not_found" | "slug_taken" | "invalid_transition" };
 
 export interface NewLessonDraft {
   courseSlug: string;
@@ -967,7 +986,7 @@ export interface AdminExerciseListResult {
 
 export type ExerciseMutationResult =
   | { ok: true; changed: boolean; exercise: AdminExerciseDetail }
-  | { ok: false; reason: "not_found" | "slug_taken" };
+  | { ok: false; reason: "not_found" | "slug_taken" | "invalid_transition" };
 
 export interface NewExerciseDraft {
   courseSlug: string;

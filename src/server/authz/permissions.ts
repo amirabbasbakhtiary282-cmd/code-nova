@@ -14,9 +14,11 @@
 // - Staff roles map to fine-grained permissions (see ROLE_PERMISSIONS):
 //     super_admin     → everything, including settings mutation and role grants
 //     admin           → full operational access (no settings mutation, no role grants)
-//     content_manager → courses + content + blog review, no user/security/settings
+//     content_manager → courses + content (author + review tiers) + blog review,
+//                       no user/security/settings
 //     writer          → blog posts only (own posts; cannot publish)
-//     reviewer        → blog review/publish queue only
+//     reviewer        → blog review/publish queue + Content Studio review tier
+//                       (approve/reject/publish; cannot edit content)
 //     instructor      → read-only courses + content
 //     moderator       → blog report moderation only
 //     analyst         → aggregate stats + reports + feedback triage only
@@ -78,6 +80,9 @@ export type AdminPermission =
   | "admin:courses:manage"
   | "admin:content:view"
   | "admin:content:manage"
+  // Content Studio review tier: approve/reject/publish lessons & exercises
+  // (author tier `content:manage` edits and submits but cannot publish).
+  | "admin:content:review"
   | "admin:blog:view"
   | "admin:blog:manage"
   | "admin:blog:review"
@@ -104,6 +109,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   "admin:courses:manage",
   "admin:content:view",
   "admin:content:manage",
+  "admin:content:review",
   "admin:blog:view",
   "admin:blog:manage",
   "admin:blog:review",
@@ -127,6 +133,7 @@ const CONTENT_MANAGER_PERMISSIONS: readonly AdminPermission[] = [
   "admin:courses:manage",
   "admin:content:view",
   "admin:content:manage",
+  "admin:content:review",
   "admin:blog:view",
   "admin:blog:manage",
   "admin:blog:review",
@@ -140,11 +147,17 @@ const WRITER_PERMISSIONS: readonly AdminPermission[] = [
   "admin:blog:manage",
 ];
 
-/** Reviews/publishes blog posts from the queue; no content editing rights. */
+/**
+ * Review tier: approves/rejects/publishes blog posts AND Content Studio
+ * lessons/exercises (content:review). Deliberately cannot edit content
+ * (no content:manage) — author/reviewer separation of duties.
+ */
 const REVIEWER_PERMISSIONS: readonly AdminPermission[] = [
   "admin:access",
   "admin:blog:view",
   "admin:blog:review",
+  "admin:content:view",
+  "admin:content:review",
 ];
 
 /** Read-only operational access to courses/content (advises the content team). */

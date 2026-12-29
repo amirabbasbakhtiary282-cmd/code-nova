@@ -87,6 +87,19 @@ test.describe("guest and normal user", () => {
   });
 });
 
+/**
+ * The empty-state message, restricted to the copy that is actually on screen.
+ *
+ * The users list is streamed behind a loading boundary, and right after a
+ * navigation the page can briefly hold more than one copy of this message
+ * (CI reported two matches, one of them hidden). An unscoped getByText trips
+ * strict mode on that, so the assertion targets the visible copy — which is
+ * also exactly what the check is about: the empty state is on screen.
+ */
+function emptyUsersState(page: Page) {
+  return page.getByText("کاربری با این فیلترها پیدا نشد.").filter({ visible: true });
+}
+
 test.describe("administrator", () => {
   test("lists real users, searches by email and filters by role", async ({ browser }) => {
     const mentor = await registerLearner(browser, "list");
@@ -96,10 +109,10 @@ test.describe("administrator", () => {
       await expect(admin.page.getByRole("table").getByText(mentor.email)).toBeVisible();
 
       await admin.page.goto(`/admin/users?q=${encodeURIComponent(mentor.email)}&role=admin`);
-      await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
+      await expect(emptyUsersState(admin.page)).toBeVisible();
 
       await admin.page.goto("/admin/users?q=%25");
-      await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
+      await expect(emptyUsersState(admin.page)).toBeVisible();
 
       // Filtering is read-only and distinct from granting: "super_admin" is a
       // KNOWN role (offered in the filter dropdown and accepted by
@@ -109,7 +122,7 @@ test.describe("administrator", () => {
       await admin.page.goto("/admin/users?role=super_admin");
       await expect(admin.page.getByLabel("نقش", { exact: true })).toHaveValue("super_admin");
       await expect(admin.page.getByText("نقش انتخاب‌شده معتبر نیست.")).toHaveCount(0);
-      await expect(admin.page.getByText("کاربری با این فیلترها پیدا نشد.")).toBeVisible();
+      await expect(emptyUsersState(admin.page)).toBeVisible();
 
       // A genuinely unknown role is rejected server-side and never widened
       // into "all roles".
