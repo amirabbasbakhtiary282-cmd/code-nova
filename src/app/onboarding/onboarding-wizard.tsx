@@ -167,7 +167,7 @@ export function OnboardingWizard({ initial }: { initial: LearningProfileRecord |
                 <Trash2 className="h-4 w-4" aria-hidden /> حذف کامل پروفایل یادگیری
               </Button>
             ) : (
-              <span className="flex flex-wrap items-center gap-2 rounded-xl border border-error/30 bg-error/5 p-2">
+              <span className="flex flex-wrap items-center gap-2 rounded-[1.35rem] border border-error/30 bg-error/5 p-2">
                 <span className="text-xs text-muted-foreground">سطح، اهداف، علاقه‌ها، نتیجه‌ی آزمون و ردشده‌ها پاک می‌شوند. پیشرفتت در درس‌ها نمی‌پرد.</span>
                 <Button variant="danger" size="sm" loading={pending} onClick={runDelete}>بله، حذف کن</Button>
                 <Button variant="ghost" size="sm" onClick={() => setDeleteConfirm(false)}>انصراف</Button>
@@ -218,7 +218,7 @@ export function OnboardingWizard({ initial }: { initial: LearningProfileRecord |
               { value: "intermediate", label: "متوسط — پروژه‌های کوچک ساخته‌ام" },
               { value: "advanced", label: "پیشرفته — تجربه‌ی جدی دارم" },
             ].map((option) => (
-              <label key={option.value} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-3 text-sm hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+              <label key={option.value} className="flex cursor-pointer items-center gap-3 rounded-[1.35rem] border border-border p-3 text-sm hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
                 <input type="radio" name="selfLevel" value={option.value} checked={selfLevel === option.value} onChange={() => setSelfLevel(option.value)} className="h-4 w-4 accent-[var(--color-primary,#f59e0b)]" />
                 {option.label}
               </label>
@@ -238,11 +238,11 @@ export function OnboardingWizard({ initial }: { initial: LearningProfileRecord |
           <p className="mt-1 text-sm text-muted-foreground">۱۲ سؤال کوتاه؛ پاسخ‌ها فقط برای امتیازدهی همین آزمون استفاده می‌شوند. {answeredCount} از {PLACEMENT_QUESTIONS.length} پاسخ داده شد.</p>
           <div className="mt-5 space-y-5">
             {PLACEMENT_QUESTIONS.map((question, index) => (
-              <fieldset key={question.id} className="rounded-xl border border-border p-4">
+              <fieldset key={question.id} className="rounded-[1.35rem] border border-border p-4">
                 <legend className="px-1 text-sm font-semibold">{index + 1}. {question.prompt}</legend>
                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   {question.options.map((option, optionIndex) => (
-                    <label key={optionIndex} className="flex cursor-pointer items-start gap-2 rounded-lg border border-transparent p-2 text-sm hover:border-border has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <label key={optionIndex} className="flex cursor-pointer items-start gap-2 rounded-[1.1rem] border border-transparent p-2 text-sm hover:border-border has-[:checked]:border-primary has-[:checked]:bg-primary/5">
                       <input
                         type="radio"
                         name={`q_${question.id}`}

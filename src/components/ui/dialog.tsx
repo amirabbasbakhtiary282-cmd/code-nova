@@ -65,7 +65,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
             className={cn(
               // Never taller than the (dynamic) viewport on short landscape
               // phones; content scrolls inside the panel instead of clipping.
-              "max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-foreground",
+              "liquid-glass max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-[2rem] border border-border bg-surface/95 p-5 text-foreground",
               "shadow-[var(--shadow-depth)]",
             )}
             onClick={(e) => e.stopPropagation()}
@@ -80,7 +80,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
                 type="button"
                 onClick={onClose}
                 aria-label="بستن"
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-surface-elevated"
+                className="icon-button"
               >
                 <X className="h-4 w-4" />
               </button>

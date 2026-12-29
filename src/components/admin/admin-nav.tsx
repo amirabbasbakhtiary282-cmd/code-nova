@@ -57,7 +57,7 @@ export function AdminNav({ granted }: { granted: readonly AdminPermission[] }) {
                 aria-current={active ? "page" : undefined}
                 data-active={active}
                 className={cn(
-                  "flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                  "flex min-h-11 items-center gap-2.5 rounded-full border px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
                   active
                     ? "border-primary/40 bg-primary/10 text-primary"
                     : "border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground",

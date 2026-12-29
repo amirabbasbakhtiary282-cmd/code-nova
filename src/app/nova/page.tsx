@@ -71,6 +71,8 @@ export default async function NovaHubPage({
   const rawTool = typeof params.tool === "string" ? params.tool : undefined;
   const initialIntent =
     rawTool && (NOVA_INTENTS as readonly string[]).includes(rawTool) ? (rawTool as NovaIntent) : undefined;
+  const rawQuery = typeof params.q === "string" ? params.q.trim().slice(0, 500) : undefined;
+  const initialQuery = rawQuery && rawQuery.length >= 2 ? rawQuery : undefined;
   const status = getNovaProviderStatus();
 
   return (
@@ -100,7 +102,7 @@ export default async function NovaHubPage({
           const card = (
             <>
               <CardTitle className="flex items-center gap-2">
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-[1.35rem] bg-primary/10 text-primary">
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
                 {tool.title}
@@ -117,7 +119,7 @@ export default async function NovaHubPage({
             <Link
               key={tool.title}
               href={`/nova?tool=${tool.intent}#nova-panel`}
-              className="block rounded-2xl transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="block rounded-[1.75rem] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Card className="liquid-card h-full">{card}</Card>
             </Link>

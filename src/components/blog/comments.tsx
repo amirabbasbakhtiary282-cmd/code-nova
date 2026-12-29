@@ -93,7 +93,7 @@ export function CommentsSection({
       key={comment.id}
       className={isReply ? "mr-6 border-r border-border pr-4 sm:mr-10" : undefined}
     >
-      <article className="rounded-2xl border border-border bg-surface p-4">
+      <article className="rounded-[1.75rem] border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <Link href={`/blog/author/${comment.author.username}`} className="font-semibold text-foreground/80 hover:text-primary">
             {comment.author.displayName}
@@ -132,7 +132,7 @@ export function CommentsSection({
       {isAuthenticated ? (
         <CommentForm postId={postId} parentId={null} />
       ) : (
-        <p className="rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <p className="rounded-[1.75rem] border border-dashed border-border p-4 text-sm text-muted-foreground">
           <Link className="text-primary underline-offset-4 hover:underline" href={`/login?callbackUrl=/blog/${postSlug}`}>وارد شوید</Link> تا کامنت بگذارید.
         </p>
       )}

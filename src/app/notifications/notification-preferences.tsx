@@ -109,7 +109,7 @@ export function NotificationPreferences({ preferences, pushStatus }: { preferenc
   const pushEnabledGlobally = pushStatus.subscriptionCount > 0 && pushStatus.anyPushEnabled;
 
   return (
-    <section aria-labelledby="notif-settings-title" className="rounded-2xl border border-border bg-surface p-5">
+    <section aria-labelledby="notif-settings-title" className="rounded-[1.75rem] border border-border bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="notif-settings-title" className="flex items-center gap-2 text-sm font-extrabold text-foreground"><BellRing className="h-4 w-4 text-primary" aria-hidden /> تنظیمات اعلان‌ها</h2>
@@ -119,7 +119,7 @@ export function NotificationPreferences({ preferences, pushStatus }: { preferenc
           type="button"
           onClick={toggleBrowserPush}
           disabled={pushBusy}
-          className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${pushEnabledGlobally ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
+          className={`liquid-action disabled:opacity-60 ${pushEnabledGlobally ? "border-primary/50 bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"}`}
           aria-pressed={pushEnabledGlobally}
         >
           <BellRing className="h-4 w-4" aria-hidden />

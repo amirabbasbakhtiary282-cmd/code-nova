@@ -25,7 +25,7 @@ export function UserPagination({
             صفحه قبل
           </ButtonLink>
         ) : (
-          <span aria-disabled="true" className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground opacity-50">
+          <span aria-disabled="true" className="inline-flex min-h-11 items-center rounded-[1.35rem] border border-border px-3 text-sm text-muted-foreground opacity-50">
             صفحه قبل
           </span>
         )}
@@ -34,7 +34,7 @@ export function UserPagination({
             صفحه بعد
           </ButtonLink>
         ) : (
-          <span aria-disabled="true" className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground opacity-50">
+          <span aria-disabled="true" className="inline-flex min-h-11 items-center rounded-[1.35rem] border border-border px-3 text-sm text-muted-foreground opacity-50">
             صفحه بعد
           </span>
         )}

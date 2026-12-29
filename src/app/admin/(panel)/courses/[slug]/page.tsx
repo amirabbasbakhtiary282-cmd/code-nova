@@ -119,7 +119,7 @@ export default async function AdminCourseDetailPage({ params }: { params: Promis
             <p className="mt-1 text-xs text-muted-foreground">همه اعداد از کوئری‌های مستقیم پایگاه داده می‌آیند؛ هیچ برآوردی وجود ندارد.</p>
             <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
               {stats.map((item) => (
-                <div key={item.label} className="rounded-xl border border-border bg-surface p-3">
+                <div key={item.label} className="rounded-[1.35rem] border border-border bg-surface p-3">
                   <dt className="text-[11px] leading-5 text-muted-foreground">{item.label}</dt>
                   <dd className="mt-1 text-lg font-extrabold tabular-nums text-foreground">{item.value}</dd>
                 </div>

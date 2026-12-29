@@ -99,7 +99,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       {post.status !== "published" ? (
-        <p className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm leading-7 text-warning" role="status">
+        <p className="rounded-[1.75rem] border border-warning/40 bg-warning/10 p-4 text-sm leading-7 text-warning" role="status">
           {statusLabel[post.status] ?? post.status}
           {canModerate ? " (نمایش به‌عنوان عضو تیم نظارت)" : ""}
         </p>
@@ -157,7 +157,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
       ) : null}
 
       {toc.length > 1 ? (
-        <details className="rounded-2xl border border-border bg-surface p-4 lg:hidden">
+        <details className="rounded-[1.75rem] border border-border bg-surface p-4 lg:hidden">
           <summary className="cursor-pointer text-sm font-bold text-foreground">فهرست مطالب مقاله</summary>
           <ul className="mt-3 space-y-1.5">
             {toc.map((entry) => (
@@ -188,7 +188,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 href={post.videoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-bold text-foreground transition hover:border-primary/40 hover:text-primary"
+                className="inline-flex min-h-11 items-center gap-2 rounded-[1.35rem] border border-border bg-surface px-4 text-sm font-bold text-foreground transition hover:border-primary/40 hover:text-primary"
               >
                 <PlayCircle className="h-5 w-5" aria-hidden /> ویدئوی مرتبط با این مقاله در YouTube
               </a>
@@ -196,7 +196,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           ) : null}
 
           {post.sources && post.sources.length > 0 ? (
-            <section aria-labelledby="article-sources" className="mt-8 rounded-2xl border border-border bg-surface p-5">
+            <section aria-labelledby="article-sources" className="mt-8 rounded-[1.75rem] border border-border bg-surface p-5">
               <h2 id="article-sources" className="text-base font-extrabold text-foreground">منابع</h2>
               <ul className="mt-3 space-y-2 text-sm leading-7">
                 {post.sources.map((source) => (
@@ -219,7 +219,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             </section>
           ) : null}
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] border border-border bg-surface p-4">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <User className="h-5 w-5" aria-hidden />

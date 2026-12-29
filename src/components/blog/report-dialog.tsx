@@ -55,7 +55,7 @@ export function ReportDialog({
             {REASON_OPTIONS.map((option) => (
               <label
                 key={option.value}
-                className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm leading-6 transition-colors ${
+                className={`flex cursor-pointer items-center gap-2 rounded-[1.35rem] border px-3 py-2 text-sm leading-6 transition-colors ${
                   reason === option.value ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/40"
                 }`}
               >

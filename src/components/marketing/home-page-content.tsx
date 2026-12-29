@@ -111,8 +111,8 @@ export function HomePageContent({ courses, totalLessons, totalExercises }: { cou
               </div>
             </div>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-xl border border-border bg-surface/80 px-3 py-2 text-xs text-success">نمونه واقعی — درس و خروجی</div>
-              <div className="rounded-xl border border-border bg-surface/80 px-3 py-2 text-xs text-muted-foreground">پیشرفت تو از فعالیت واقعی ساخته می‌شود</div>
+              <div className="rounded-[1.35rem] border border-border bg-surface/80 px-3 py-2 text-xs text-success">نمونه واقعی — درس و خروجی</div>
+              <div className="rounded-[1.35rem] border border-border bg-surface/80 px-3 py-2 text-xs text-muted-foreground">پیشرفت تو از فعالیت واقعی ساخته می‌شود</div>
             </div>
           </div>
         </div>
@@ -122,7 +122,7 @@ export function HomePageContent({ courses, totalLessons, totalExercises }: { cou
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {stats.map((stat) => (
             <Card key={stat.title} className="flex items-center gap-4 p-4 sm:p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><stat.icon className="h-5 w-5" aria-hidden /></span>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.35rem] bg-primary/10 text-primary"><stat.icon className="h-5 w-5" aria-hidden /></span>
               <div>
                 <p className="text-xs text-muted-foreground">{stat.title}</p>
                 <p className="mt-1 text-2xl font-extrabold tabular-nums text-foreground">{stat.value}</p>
@@ -202,7 +202,7 @@ export function HomePageContent({ courses, totalLessons, totalExercises }: { cou
             { title: "پیشرفت شفاف", description: "دقیق بدان در چه مرحله‌ای هستی.", icon: Target },
           ].map((item) => (
             <Card key={item.title} className="p-5">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-[1.35rem] bg-primary/10 text-primary">
                 <item.icon className="h-5 w-5" aria-hidden />
               </span>
               <h3 className="mt-4 text-lg font-bold text-foreground">{item.title}</h3>

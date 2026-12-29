@@ -26,7 +26,7 @@ export function PostCard({ post, showStatus = false }: { post: BlogPostSummary; 
   return (
     <article
       className={cn(
-        "flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition",
+        "flex h-full flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface transition",
         isEditorial ? "liquid-card hover-lift" : "hover:border-primary/30",
       )}
     >

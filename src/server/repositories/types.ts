@@ -628,7 +628,7 @@ export interface LearningRepository {
   listPushSubscriptions(userId: number): Promise<PushSubscriptionRecord[]>;
 }
 
-export type SearchResultType = "course" | "lesson" | "path" | "project" | "post" | "user";
+export type SearchResultType = "course" | "lesson" | "exercise" | "path" | "project" | "post" | "user";
 
 export interface SearchHit {
   type: SearchResultType;

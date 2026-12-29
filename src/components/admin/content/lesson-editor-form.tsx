@@ -18,7 +18,7 @@ function CodeExampleFields({ prefix, example, label }: {
   label: string;
 }) {
   return (
-    <fieldset className="flex flex-col gap-3 rounded-2xl border border-border p-4">
+    <fieldset className="flex flex-col gap-3 rounded-[1.75rem] border border-border p-4">
       <legend className="px-2 text-xs font-bold text-muted-foreground">{label}</legend>
       <div className="grid gap-4 sm:grid-cols-3">
         <Input name={`${prefix}.language`} type="text" label="زبان کد" defaultValue={example.language} dir="ltr" maxLength={40} autoComplete="off" />

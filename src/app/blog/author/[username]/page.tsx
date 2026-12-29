@@ -60,7 +60,7 @@ export default async function BlogAuthorPage({
 
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-4">
-          <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-2xl font-black text-primary">
+          <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.75rem] bg-primary/15 text-2xl font-black text-primary">
             {profile.displayName.trim().charAt(0).toUpperCase() || "ن"}
           </span>
           <div className="min-w-0">
@@ -75,7 +75,7 @@ export default async function BlogAuthorPage({
         </div>
         <div className="shrink-0">
           {isSelf ? (
-            <Link href="/blog/me" className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold text-foreground hover:border-primary/40 hover:text-primary">
+            <Link href="/blog/me" className="liquid-action">
               ویرایش پروفایل
             </Link>
           ) : (
@@ -93,7 +93,7 @@ export default async function BlogAuthorPage({
             ))}
           </div>
         ) : (
-          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-[1.75rem] border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
             هنوز مقاله‌ای از این نویسنده منتشر نشده است.
           </p>
         )}

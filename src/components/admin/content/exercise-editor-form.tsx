@@ -63,7 +63,7 @@ export function ExerciseEditorForm({ exercise }: { exercise: AdminExerciseDetail
             <option value="challenge">چالش</option>
           </select>
         </div>
-        <label className="flex min-h-11 items-center gap-2 self-end rounded-xl border border-border px-3 text-sm font-semibold text-foreground">
+        <label className="flex min-h-11 items-center gap-2 self-end rounded-[1.35rem] border border-border px-3 text-sm font-semibold text-foreground">
           <input type="checkbox" name="runnerAvailable" defaultChecked={exercise.runnerAvailable} className="h-4 w-4" />
           اجرای مرورگری
         </label>

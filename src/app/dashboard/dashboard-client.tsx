@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { BookOpenCheck, Bookmark, CheckCircle2, ChevronLeft, Flame, GraduationCap, Lock, NotebookPen, Rocket, Sparkles, Trophy } from "lucide-react";
+import { BookOpenCheck, Bookmark, CheckCircle2, ChevronLeft, Dumbbell, Flame, GraduationCap, Lock, NotebookPen, Rocket, Sparkles, Target, Trophy } from "lucide-react";
 import { BrandMark } from "@/components/layout/brand";
 import { PageIntro } from "@/components/layout/page-intro";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Card, CardBody, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { XP_PER_LEVEL } from "@/features/gamification/achievements";
 import { computeDashboardStats } from "@/features/gamification/stats";
+import { buildDailyMissions, rankExerciseSuggestions, type MissionKind } from "@/features/gamification/missions";
 import { exerciseHrefFor, type LessonExerciseItem } from "@/content/courses";
 import { courses } from "@/content/courses/courses";
 import { useUserProgress } from "@/features/progress/hooks";
@@ -35,22 +36,35 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
   const stats = computeDashboardStats(progress);
   const { activity, courses: courseStats, continueLearning, achievements, recentAttempts } = stats;
 
-  const suggestedExercises = exercises
-    .filter((exercise) => !progress.exercises[exercise.slug]?.completed)
-    .slice(0, 4);
+  const focusCourseSlug = nextStep?.href.startsWith("/courses/")
+    ? nextStep.href.slice("/courses/".length)
+    : (stats.courses.find((course) => course.percent > 0 && course.percent < 100)?.courseSlug
+      ?? stats.recentAttempts.find((attempt) => !attempt.passed)?.courseSlug
+      ?? null);
+  const suggestedExercises = rankExerciseSuggestions(exercises, progress, focusCourseSlug, 4);
+  const missions = buildDailyMissions(progress, new Date(), {
+    nextLessonHref: continueLearning[0] ? `/learn/${continueLearning[0].courseSlug}/${continueLearning[0].lessonSlug}` : "/courses",
+  });
   const unlockedCount = achievements.filter((item) => item.unlocked).length;
   const bookmarks = (progress.bookmarks ?? []).filter((item) => item.kind === "bookmark");
   const inProgress = continueLearning.filter((item) => item.status === "in_progress");
   const resumeTargets = inProgress.length > 0 ? inProgress : continueLearning.slice(0, 3);
   const courseTitle = (slug: string) => courses.find((course) => course.slug === slug)?.title ?? slug;
   const displayName = session?.user?.name || session?.user?.email || "یادگیرنده";
+  const missionIcons: Record<MissionKind, typeof Flame> = {
+    study: Flame,
+    lesson: BookOpenCheck,
+    exercise: Dumbbell,
+    quiz: Trophy,
+    note: NotebookPen,
+  };
 
   return (
     <main className="page-container">
       <section className="gradient-card mb-6 p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.75rem] border border-primary/25 bg-primary/10">
               <BrandMark size={48} />
             </span>
             <div>
@@ -64,7 +78,7 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
       </section>
 
       {onboardingPrompt ? (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[1.75rem] border border-primary/30 bg-primary/5 p-4">
           <div className="flex min-w-0 items-start gap-3">
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
             <div className="min-w-0">
@@ -79,9 +93,9 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
       ) : null}
 
       {nextStep ? (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-5">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[1.75rem] border border-primary/30 bg-primary/5 p-4 sm:p-5">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="rounded-2xl border border-primary/25 bg-primary/10 p-2.5"><Rocket className="h-5 w-5 text-primary" aria-hidden /></span>
+            <span className="rounded-[1.75rem] border border-primary/25 bg-primary/10 p-2.5"><Rocket className="h-5 w-5 text-primary" aria-hidden /></span>
             <div className="min-w-0">
               <p className="text-[11px] text-muted-foreground">گام بعدی — «{nextStep.pathTitle}»</p>
               <p className="mt-0.5 text-base font-extrabold text-foreground">{nextStep.title}</p>
@@ -104,7 +118,7 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
       <Card className="mb-6 border-primary/25 bg-primary/5">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10">
+            <div className="flex h-14 w-14 items-center justify-center rounded-[1.75rem] border border-primary/25 bg-primary/10">
               <GraduationCap className="h-7 w-7 text-primary" aria-hidden />
             </div>
             <div>
@@ -141,13 +155,59 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
         ))}
       </div>
 
+      <section aria-labelledby="daily-missions-title" className="mb-6">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="daily-missions-title" className="flex items-center gap-2 text-base font-extrabold text-foreground">
+              <Target className="h-5 w-5 text-primary" aria-hidden /> مأموریت‌های امروز
+            </h2>
+            <p className="mt-1 text-xs leading-6 text-muted-foreground">
+              فقط از فعالیت واقعی امروزت پر می‌شوند؛ امتیازشان همان امتیاز درس/تمرین/آزمون است و دوباره شمرده نمی‌شوند.
+            </p>
+          </div>
+          <Badge variant={missions.completedCount === missions.missions.length ? "success" : "primary"}>
+            {missions.completedCount} از {missions.missions.length} مأموریت امروز کامل شد
+          </Badge>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {missions.missions.map((mission) => {
+            const MissionIcon = missionIcons[mission.kind];
+            const recommended = missions.recommended?.id === mission.id;
+            return (
+              <Card key={mission.id} className={`p-4 ${mission.completed ? "border-success/35" : recommended ? "border-primary/40" : ""}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${mission.completed ? "border-success/35 bg-success/10 text-success" : "border-primary/25 bg-primary/10 text-primary"}`}>
+                    {mission.completed ? <CheckCircle2 className="h-5 w-5" aria-hidden /> : <MissionIcon className="h-5 w-5" aria-hidden />}
+                  </span>
+                  {recommended ? <Badge variant="primary">پیشنهاد بعدی</Badge> : null}
+                </div>
+                <p className="mt-3 text-sm font-extrabold leading-6 text-foreground">{mission.title}</p>
+                <p className="mt-1 min-h-12 text-[11px] leading-5 text-muted-foreground">{mission.description}</p>
+                <div className="mt-3">
+                  <Progress value={mission.percent} label={mission.title} />
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>{mission.completed ? "امروز انجام شد" : "منتظر فعالیت امروز"}</span>
+                    <span dir="ltr">{mission.current}/{mission.target}</span>
+                  </div>
+                </div>
+                {mission.completed ? null : (
+                  <ButtonLink href={mission.href} size="sm" variant={recommended ? "primary" : "outline"} className="mt-3 w-full">
+                    {mission.cta}
+                  </ButtonLink>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="min-w-0 lg:col-span-3">
           <CardTitle className="flex items-center gap-2"><Rocket className="h-4 w-4 text-primary" aria-hidden /> ادامه یادگیری</CardTitle>
           {resumeTargets.length > 0 ? (
             <div className="mt-4 space-y-2">
               {resumeTargets.map((item) => (
-                <Link key={`${item.courseSlug}-${item.lessonSlug}`} href={`/learn/${item.courseSlug}/${item.lessonSlug}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary transition-colors hover:bg-primary/10">
+                <Link key={`${item.courseSlug}-${item.lessonSlug}`} href={`/learn/${item.courseSlug}/${item.lessonSlug}`} className="flex flex-wrap items-center justify-between gap-2 rounded-[1.35rem] border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary transition-colors hover:bg-primary/10">
                   <span>{courseTitle(item.courseSlug)} — ادامه درس</span>
                   <span className="text-[11px] text-muted-foreground">{new Date(item.updatedAt).toLocaleDateString("fa-IR")}</span>
                 </Link>
@@ -161,7 +221,7 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
             <p className="mb-3 text-xs font-semibold text-muted-foreground">مسیر دوره‌های کدنوا</p>
             <div className="max-h-72 space-y-2 overflow-y-auto pl-1">
               {courseStats.map((course) => (
-                <Link key={course.courseSlug} href={`/courses/${course.courseSlug}`} className="block rounded-xl border border-border p-3 transition-colors hover:border-primary/30">
+                <Link key={course.courseSlug} href={`/courses/${course.courseSlug}`} className="block rounded-[1.35rem] border border-border p-3 transition-colors hover:border-primary/30">
                   <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
                     <span className="text-foreground">{courseTitle(course.courseSlug)}</span>
                     <span className="text-muted-foreground" dir="ltr">{course.percent}% ({course.completedLessons}/{course.totalLessons})</span>
@@ -183,7 +243,7 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
           {bookmarks.length > 0 ? (
             <div className="mt-4 space-y-2">
               {bookmarks.slice(0, 5).map((item) => (
-                <Link key={`${item.courseSlug}:${item.lessonSlug}`} href={`/learn/${item.courseSlug}/${item.lessonSlug}`} className="block truncate rounded-lg bg-surface-elevated px-3 py-2 text-xs text-primary hover:underline">
+                <Link key={`${item.courseSlug}:${item.lessonSlug}`} href={`/learn/${item.courseSlug}/${item.lessonSlug}`} className="block truncate rounded-[1.1rem] bg-surface-elevated px-3 py-2 text-xs text-primary hover:underline">
                   {courseTitle(item.courseSlug)} ← {item.lessonSlug}
                 </Link>
               ))}
@@ -209,7 +269,7 @@ export default function DashboardClient({ exercises, onboardingPrompt, nextStep 
         </div>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {achievements.map((achievement) => (
-            <div key={achievement.id} className={`rounded-xl border p-4 transition-colors ${achievement.unlocked ? "border-warning/40 bg-warning/10" : "border-border bg-surface-elevated/45"}`} title={achievement.description}>
+            <div key={achievement.id} className={`rounded-[1.35rem] border p-4 transition-colors ${achievement.unlocked ? "border-warning/40 bg-warning/10" : "border-border bg-surface-elevated/45"}`} title={achievement.description}>
               <div className="flex items-start gap-3">
                 {achievement.unlocked ? <CheckCircle2 className="h-5 w-5 shrink-0 text-warning" aria-hidden /> : <Lock className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
                 <div className="min-w-0">

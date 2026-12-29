@@ -42,7 +42,7 @@ export function CourseTable({ courses }: { courses: AdminCourseRow[] }) {
         ))}
       </div>
 
-      <div className="hidden overflow-x-auto rounded-2xl border border-border md:block">
+      <div className="hidden overflow-x-auto rounded-[1.75rem] border border-border md:block">
         <table className="w-full min-w-[52rem] text-start text-sm">
           <thead className="bg-surface-elevated text-xs font-semibold text-muted-foreground">
             <tr>

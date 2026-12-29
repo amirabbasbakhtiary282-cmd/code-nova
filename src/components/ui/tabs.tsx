@@ -42,7 +42,7 @@ export function TabsList({ className, children }: { className?: string; children
   };
 
   return (
-    <div role="tablist" onKeyDown={onKeyDown} className={cn("inline-flex rounded-xl bg-surface-elevated p-1", className)}>
+    <div role="tablist" onKeyDown={onKeyDown} className={cn("liquid-card inline-flex flex-wrap rounded-full bg-surface-elevated p-1.5", className)}>
       {children}
     </div>
   );
@@ -62,7 +62,7 @@ export function TabsTrigger({ value, children }: { value: string; children: Reac
       tabIndex={active ? 0 : -1}
       onClick={() => setValue(value)}
       className={cn(
-        "rounded-lg px-3 py-1.5 text-sm transition-colors",
+        "min-h-10 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors",
         active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >

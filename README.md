@@ -73,9 +73,14 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 - سیستم پیشرفت local-first با sync سمت سرور برای کاربران لاگین‌شده:
   صفحه دوره، صفحه درس، داشبورد، تمرین‌ها
 - آزمایشگاه `/lab`: Monaco، حالت‌های HTML/CSS/JS/HTML+CSS، اجرای زنده با
-  debounce + دکمه اجرای فوری، کنسول و خطاهای runtime از iframe با
-  postMessage، ذخیره خودکار draft، حالت تمرین با starter code و بررسی ساده
+  debounce + دکمه اجرای فوری و میانبر Ctrl/Cmd+Enter، کنسول و خطاهای runtime از iframe با
+  postMessage، ذخیره خودکار draft، حالت تمرین با starter code و بررسی ساده؛
+  «کپی کد برای Nova» کد فعلی را برای تحلیل پیچیدگی/خوانایی به Nova Code می‌برد
 - streak روزهای پیوسته با تاریخ محلی (بدون باگ UTC)
+- مأموریت‌های روزانهٔ داشبورد (`src/features/gamification/missions.ts`): اهداف امروز
+  (حضور، درس، تمرین، آزمون، یادداشت/نشانه) که فقط از فعالیت واقعی ثبت‌شده پر می‌شوند،
+  پیشنهاد قدم بعدی، رتبه‌بندی شواهدبنیاد تمرین‌های پیشنهادی (دورهٔ فوکوس، درس بازشده،
+  آزمون ناموفق)، و نوار ریتم ۷ روز اخیر در پروفایل
 - Nova AI (`/nova` + `/api/nova` + پنل درس): هاب مستقل با شش ابزار
   Tutor/Code/Path/Quiz/Insights/Feedback روی موتور داخلی قاعده‌محور — بدون
   نیاز به API خارجی. بازیابی (Retrieval) روی درس‌ها/تمرین‌ها/مفاهیم/مقالات
@@ -104,10 +109,16 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
   استاندارد 404/500 هماهنگ با Design System
 - Content Studio با چرخه انتشار Draft → Review → Approved → Published و تفکیک
   مجوز نویسنده/بازبین/مدیر (docs/ADMIN.md)
-- زبان طراحی «Soft Liquid Glass» (`src/app/globals.css`): توکن‌های شیشه‌ای
-  مشترک (`.liquid-glass`/`.liquid-card`)، هاور کنترل‌شده فقط روی دستگاه
-  دارای هاور واقعی، انیمیشن fade-up محدود، و احترام کامل به
-  `prefers-reduced-motion` در تم روشن و تاریک
+- زبان طراحی «Soft Liquid Glass» (`src/app/globals.css` + `design-system.css`):
+  سطوح مشترک (`.surface-card`/`.gradient-card`/`.liquid-glass`/`.liquid-card`)،
+  دکمه‌ها و ورودی‌های کاملاً گرد (`.liquid-action` برای کنترل‌های خام)،
+  شعاع‌های نرم هماهنگ در کل صفحات و حالت بارگذاری سراسری (`src/app/loading.tsx`)،
+  هاور کنترل‌شده فقط روی دستگاه دارای هاور واقعی، انیمیشن fade-up محدود، و
+  احترام کامل به `prefers-reduced-motion` در تم روشن و تاریک
+- جست‌وجوی سراسری `/search`: دوره، درس، تمرین (از کاتالوگ منتشرشده)، مسیر، پروژه،
+  مقاله و نویسنده با فیلتر نوع و جست‌وجوهای پیشنهادی؛ کارت «پرسش از Nova»
+  عبارت را از پیش پر می‌کند (بدون ارسال خودکار). اعلان‌ها فیلتر همه/خوانده‌نشده/
+  خوانده‌شده دارند و داشبورد مدیریت لینک سریع ماژول‌ها را فقط بر اساس مجوز واقعی نشان می‌دهد
 
 ## خارج از محدوده (عمداً)
 - پرداخت/اشتراک واقعی (pricing فعلاً mock خواهد بود)
@@ -129,7 +140,7 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 
 ## تست
 ```bash
-npm test          # vitest: ۴۴۰ تست (repository، migration، import، grading، streak، stats، search، learning، notifications، nova-ai + super-upgrade، blog editorial، projects، certificates، content studio lifecycle، permissions)
+npm test          # vitest: ۴۴۶ تست (repository، migration، import، grading، streak، stats + missions، search + exercises، learning، notifications، nova-ai + super-upgrade، blog editorial، projects، certificates، content studio lifecycle، permissions)
 npm run e2e       # Playwright: chromium + firefox + webkit (مرورگرها را با npm run e2e:install نصب کن)
 npm run typecheck
 npm run lint

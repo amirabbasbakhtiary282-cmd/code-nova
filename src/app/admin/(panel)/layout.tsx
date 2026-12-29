@@ -51,7 +51,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="ناوبری پنل مدیریت" className="min-w-0">
-          <div className="rounded-2xl border border-border bg-surface p-2.5 lg:sticky lg:top-6">
+          <div className="liquid-card rounded-[1.75rem] p-2.5 lg:sticky lg:top-6">
             <AdminNav granted={[...permissionsForRoles(access.roles)]} />
           </div>
         </aside>

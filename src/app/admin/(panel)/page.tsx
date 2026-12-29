@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { AdminCard, AdminStatCard, AdminStatRow } from "@/components/admin/admin-stat-card";
+import { ButtonLink } from "@/components/ui/button-link";
 import { can, type AdminPermission } from "@/server/authz/permissions";
 import { getAdminAccess } from "@/server/authz/session";
 import { getRepositories, type AdminOverviewStats } from "@/server/repositories";
@@ -70,6 +71,19 @@ export default async function AdminDashboardPage() {
       ? Math.round((stats.completedLessons / (stats.completedLessons + stats.inProgressLessons)) * 100)
       : 0;
 
+  // Quick module links filtered by the same server-side permissions the
+  // target pages enforce — staff without a permission never see a dead link.
+  const quickModules: Array<[AdminPermission, string, string]> = [
+    ["admin:users:view", "/admin/users", "مدیریت کاربران"],
+    ["admin:courses:view", "/admin/courses", "مدیریت دوره‌ها"],
+    ["admin:content:view", "/admin/content", "استودیوی محتوا"],
+    ["admin:blog:view", "/admin/blog", "نظارت Nova Blog"],
+    ["admin:reports:view", "/admin/reports", "گزارش‌های پلتفرم"],
+    ["admin:security:view", "/admin/security", "رویدادهای امنیتی"],
+    ["admin:settings:view", "/admin/settings", "تنظیمات سایت"],
+  ];
+  const visibleQuickModules = quickModules.filter(([permission]) => can(access.roles, permission));
+
   return (
     <div className="space-y-6">
       <div>
@@ -129,10 +143,17 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
 
-      <Alert variant="info">
-        گزارش‌ها و تنظیمات پنل در صفحه‌های جداگانه در دسترس‌اند. Nova Blog طبق نقشه راه در فاز بعدی
-        اضافه می‌شود؛ آن صفحه تا زمان پیاده‌سازی، placeholder شفاف نمایش می‌دهد و هیچ داده‌ای نشان نمی‌دهد.
-      </Alert>
+      {visibleQuickModules.length > 0 ? (
+        <AdminCard title="دسترسی سریع به ماژول‌ها" description="فقط ماژول‌هایی که مجوزشان را داری نمایش داده می‌شوند؛ Nova Blog (مقالات تحریریه و نوشته‌های جامعه) از همین‌جا نظارت می‌شود.">
+          <div className="flex flex-wrap gap-2">
+            {visibleQuickModules.map(([, href, label]) => (
+              <ButtonLink key={href} href={href} size="sm" variant="outline">
+                {label}
+              </ButtonLink>
+            ))}
+          </div>
+        </AdminCard>
+      ) : null}
     </div>
   );
 }

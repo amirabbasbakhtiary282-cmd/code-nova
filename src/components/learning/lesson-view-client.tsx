@@ -70,7 +70,7 @@ function CodeExampleCard({ example, lessonSlug, fallbackTitle, canRun }: { examp
         ) : null}
       </div>
       {canRun && example.expectedOutput ? (
-        <div className="mt-3 rounded-xl border border-border bg-surface-elevated p-3">
+        <div className="mt-3 rounded-[1.35rem] border border-border bg-surface-elevated p-3">
           <p className="text-xs font-semibold text-muted-foreground">خروجی قابل‌استنتاج از این مثال</p>
           <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-xs text-foreground" dir="auto">{example.expectedOutput}</pre>
         </div>
@@ -86,7 +86,7 @@ function ExerciseBlock({ exercise, index, courseSlug, lessonSlug, runnerAvailabl
   const href = exerciseHrefFor({ runnerAvailable: canRun, slug: labSlug, courseSlug, lessonSlug });
 
   return (
-    <div id={labSlug} className="scroll-mt-24 rounded-xl border border-border bg-surface-elevated/45 p-4 sm:p-5">
+    <div id={labSlug} className="scroll-mt-24 rounded-[1.35rem] border border-border bg-surface-elevated/45 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={isChallenge ? "warning" : "info"}>{isChallenge ? "چالش ترکیبی" : "تمرین ساده"}</Badge>
         <h3 className="text-sm font-bold text-foreground">{exercise.title}</h3>
@@ -138,7 +138,7 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
         </Card>
       ) : null}
 
-      {lesson.prerequisites ? <p className="mt-4 flex items-start gap-2 rounded-xl border border-border bg-surface/60 p-4 text-xs leading-6 text-muted-foreground"><Compass className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /><span>پیش‌نیاز: {lesson.prerequisites}</span></p> : null}
+      {lesson.prerequisites ? <p className="mt-4 flex items-start gap-2 rounded-[1.35rem] border border-border bg-surface/60 p-4 text-xs leading-6 text-muted-foreground"><Compass className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /><span>پیش‌نیاز: {lesson.prerequisites}</span></p> : null}
 
       <article className="lesson-prose mt-6"><ReactMarkdown>{lesson.content}</ReactMarkdown></article>
 
@@ -150,7 +150,7 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
           <CardTitle className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-error" aria-hidden /> اشتباهات رایج</CardTitle>
           <div className="mt-4 space-y-3">
             {lesson.mistakes.map((item) => (
-              <div key={item.mistake} className="rounded-xl border border-border bg-surface-elevated p-4">
+              <div key={item.mistake} className="rounded-[1.35rem] border border-border bg-surface-elevated p-4">
                 <p className="text-sm font-semibold text-foreground">{item.mistake}</p>
                 <p className="mt-2 text-xs leading-6 text-muted-foreground"><span className="text-error">چرا اشتباه است؟</span> {item.why}</p>
                 <p className="mt-2 text-xs leading-6 text-muted-foreground"><span className="text-success">راه‌حل:</span> {item.fix}</p>
@@ -162,7 +162,7 @@ export function LessonViewClient({ courseSlug, courseTitle, lesson, allLessons, 
 
       <Card className="mt-8">
         <CardTitle className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-primary" aria-hidden /> نکات کلیدی</CardTitle>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">{lesson.keyPoints.map((point) => <div key={point} className="rounded-xl border border-border bg-surface-elevated p-4 text-sm leading-7 text-muted-foreground">{point}</div>)}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">{lesson.keyPoints.map((point) => <div key={point} className="rounded-[1.35rem] border border-border bg-surface-elevated p-4 text-sm leading-7 text-muted-foreground">{point}</div>)}</div>
       </Card>
 
       {exercises.length > 0 ? (

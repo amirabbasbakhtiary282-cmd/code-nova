@@ -95,7 +95,7 @@ export default async function BlogFeedPage({
           />
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-4 text-sm font-bold text-primary transition hover:bg-primary/20"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-[1.35rem] border border-primary/40 bg-primary/10 px-4 text-sm font-bold text-primary transition hover:bg-primary/20"
           >
             <Search className="h-4 w-4" aria-hidden /> جست‌وجو
           </button>
@@ -182,7 +182,7 @@ export default async function BlogFeedPage({
           </div>
         </section>
       ) : filtersActive ? (
-        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm leading-7 text-muted-foreground" role="status">
+        <p className="rounded-[1.75rem] border border-dashed border-border p-6 text-center text-sm leading-7 text-muted-foreground" role="status">
           در مقالات تحریریه با این فیلتر چیزی پیدا نشد. دسته یا عبارت دیگری امتحان کنید.
         </p>
       ) : null}
@@ -206,7 +206,7 @@ export default async function BlogFeedPage({
                   aria-current={active ? "page" : undefined}
                   title={tab.hint}
                   className={cn(
-                    "inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold transition-colors",
+                    "inline-flex min-h-11 items-center rounded-[1.35rem] border px-4 text-sm font-semibold transition-colors",
                     active
                       ? "border-primary/40 bg-primary/10 text-primary"
                       : "border-border bg-surface text-muted-foreground hover:text-foreground",
@@ -224,13 +224,13 @@ export default async function BlogFeedPage({
         </div>
 
         {needsLoginForForYou ? (
-          <p className="rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <p className="rounded-[1.75rem] border border-dashed border-border p-4 text-sm text-muted-foreground">
             فید «برای شما» بر اساس نویسندگانی است که دنبال می‌کنید؛ برای دیدن آن <Link className="text-primary hover:underline" href="/login?callbackUrl=/blog?feed=foryou">وارد شوید</Link>. فعلاً تازه‌ترین‌ها نمایش داده می‌شود.
           </p>
         ) : null}
 
         {feed === "foryou" && viewerId !== null && result.items.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border p-6 text-sm leading-7 text-muted-foreground">
+          <p className="rounded-[1.75rem] border border-dashed border-border p-6 text-sm leading-7 text-muted-foreground">
             هنوز نویسندگانی را دنبال نکرده‌اید. به صفحه‌ی یک نویسنده بروید و «دنبال کردن» را بزنید؛ مقالات آن‌ها اینجا ظاهر می‌شوند.{" "}
             <Link href="/blog?feed=latest" className="text-primary hover:underline">تازه‌ترین مقالات</Link>
           </p>
@@ -243,7 +243,7 @@ export default async function BlogFeedPage({
             ))}
           </div>
         ) : feed !== "foryou" ? (
-          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm leading-7 text-muted-foreground">
+          <p className="rounded-[1.75rem] border border-dashed border-border p-8 text-center text-sm leading-7 text-muted-foreground">
             {filtersActive
               ? "با این جست‌وجو/فیلتر مقاله‌ای پیدا نشد."
               : <>هنوز مقاله‌ای منتشر نشده است. اگر علاقه‌مند به نوشتن هستید،{" "}

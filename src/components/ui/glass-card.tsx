@@ -5,7 +5,7 @@ export function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement
   return (
     <div
       className={cn(
-        "glass rounded-2xl p-5 shadow-[var(--shadow-depth)]",
+        "liquid-glass rounded-[1.75rem] p-5 shadow-[var(--shadow-depth)]",
         className,
       )}
       {...props}

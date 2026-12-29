@@ -50,7 +50,7 @@ export function NotificationItem({ notification }: { notification: NotificationL
   const body = (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-2xl border p-4 transition-colors",
+        "flex items-start gap-3 rounded-[1.5rem] border p-4 transition-colors",
         unread ? "border-primary/30 bg-primary/5" : "border-border bg-surface",
         notification.href && "hover:border-primary/40",
       )}
@@ -58,7 +58,7 @@ export function NotificationItem({ notification }: { notification: NotificationL
       <span
         aria-hidden
         className={cn(
-          "mt-0.5 rounded-xl p-2",
+          "mt-0.5 rounded-[1.35rem] p-2",
           unread ? "bg-primary/15 text-primary" : "bg-surface-elevated text-muted-foreground",
         )}
       >

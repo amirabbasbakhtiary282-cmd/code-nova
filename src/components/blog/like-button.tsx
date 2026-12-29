@@ -45,7 +45,7 @@ export function LikeButton({
         aria-pressed={liked}
         aria-label={liked ? "برداشتن پسند" : "پسندیدن مقاله"}
         className={cn(
-          "inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors",
+          "inline-flex min-h-11 items-center gap-2 rounded-[1.35rem] border px-4 text-sm font-semibold transition-colors",
           liked ? "border-error/40 bg-error/10 text-error" : "border-border bg-surface text-muted-foreground hover:border-error/30 hover:text-error",
           (disabled || pending) && "opacity-60",
         )}

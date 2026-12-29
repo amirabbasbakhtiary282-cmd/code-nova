@@ -81,7 +81,7 @@ export function CertificatesClient({ initialCertificates, completedCourses }: Ce
         ) : (
           <ul className="mt-3 space-y-2">
             {completed.map((course) => (
-              <li key={course.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
+              <li key={course.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-[1.1rem] border border-border px-3 py-2">
                 <span className="text-sm font-medium">
                   {course.title}
                   <span className="ms-2 text-xs text-muted-foreground">{course.lessonCount} درس</span>

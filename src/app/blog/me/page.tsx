@@ -55,7 +55,7 @@ export default async function OwnBlogPage() {
         }
       />
 
-      <section aria-labelledby="profile-heading" className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <section aria-labelledby="profile-heading" className="rounded-[1.75rem] border border-border bg-surface p-5 sm:p-6">
         <h2 id="profile-heading" className="text-base font-extrabold text-foreground">پروفایل عمومی</h2>
         <div className="mt-4">
           <ProfileForm
@@ -71,7 +71,7 @@ export default async function OwnBlogPage() {
       <section aria-labelledby="my-posts-heading" className="flex flex-col gap-4">
         <h2 id="my-posts-heading" className="text-lg font-extrabold text-foreground">مقالات من</h2>
         {posts.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border p-6 text-sm leading-7 text-muted-foreground">
+          <p className="rounded-[1.75rem] border border-dashed border-border p-6 text-sm leading-7 text-muted-foreground">
             هنوز مقاله‌ای ننوشته‌اید.{" "}
             {profile ? (
               <Link href="/blog/new" className="text-primary hover:underline">اولین مقاله را شروع کنید</Link>
@@ -85,7 +85,7 @@ export default async function OwnBlogPage() {
               const badge = statusBadge[post.status];
               const editable = post.status === "draft" || post.status === "pending_review";
               return (
-                <li key={post.id} className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+                <li key={post.id} className="flex flex-col gap-2 rounded-[1.75rem] border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -99,11 +99,11 @@ export default async function OwnBlogPage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {editable ? (
-                      <Link href={`/blog/edit/${post.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary">
+                      <Link href={`/blog/edit/${post.id}`} className="liquid-action liquid-action--sm">
                         ویرایش
                       </Link>
                     ) : null}
-                    <Link href={`/blog/${post.slug}`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary">
+                    <Link href={`/blog/${post.slug}`} className="liquid-action liquid-action--sm">
                       مشاهده
                     </Link>
                   </div>

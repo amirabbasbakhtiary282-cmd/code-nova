@@ -7,7 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPgDb } from "@/db/pg";
 import * as schema from "@/db/schema.pg";
 import { getRepositories, type AppRepositories } from "@/server/repositories";
-import { searchGlobal, searchLearningPaths, normalizeSearchText } from "@/server/services/search";
+import { searchGlobal, searchLearningPaths, searchCatalogExercises, normalizeSearchText } from "@/server/services/search";
+import { lessonExercises } from "@/content/courses";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),

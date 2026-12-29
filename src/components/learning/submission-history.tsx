@@ -36,7 +36,7 @@ export function SubmissionHistory({ exerciseSlug }: { exerciseSlug: string }) {
 
   if (items === null) {
     return (
-      <p className="mt-4 rounded-xl border border-border bg-surface p-3 text-center text-xs text-muted-foreground">
+      <p className="mt-4 rounded-[1.35rem] border border-border bg-surface p-3 text-center text-xs text-muted-foreground">
         در حال بارگذاری تاریخچه ارسال‌ها…
       </p>
     );
@@ -54,7 +54,7 @@ export function SubmissionHistory({ exerciseSlug }: { exerciseSlug: string }) {
         {items.map((item) => {
           const status = statusLabels[item.status] ?? statusLabels.saved;
           return (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground">
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[1.35rem] border border-border px-3 py-2 text-xs text-muted-foreground">
               <span>{new Date(item.createdAt).toLocaleString("fa-IR")}</span>
               <Badge variant={status.variant}>{status.label}</Badge>
             </li>

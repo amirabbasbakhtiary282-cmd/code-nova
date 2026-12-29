@@ -64,6 +64,11 @@ export function createPgSearchRepository(): SearchRepository {
       const cap = Math.min(Math.max(1, Math.floor(limit)), 50);
 
       switch (type) {
+        case "exercise":
+          // Exercises live in the typed content catalog (file projection with
+          // DB publish state), not a searchable table — the search service
+          // answers this group itself and never reaches the repository.
+          return { type, total: 0, hits: [] };
         case "course": {
           const [hits, total] = await Promise.all([
             rawRows<RawHit>(sql`

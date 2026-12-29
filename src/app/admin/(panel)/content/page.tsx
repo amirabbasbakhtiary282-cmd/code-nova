@@ -82,7 +82,7 @@ export default async function AdminContentPage() {
           <Link
             key={section.href}
             href={section.href}
-            className="group rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40 hover:bg-surface-elevated"
+            className="group rounded-[1.75rem] border border-border bg-surface p-5 transition-colors hover:border-primary/40 hover:bg-surface-elevated"
           >
             <section.icon className="h-6 w-6 text-primary" aria-hidden />
             <h2 className="mt-3 text-lg font-extrabold text-foreground group-hover:text-primary">{section.title}</h2>
