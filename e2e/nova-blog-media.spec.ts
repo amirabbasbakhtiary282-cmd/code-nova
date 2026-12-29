@@ -37,7 +37,7 @@ test("blog media rail, category filter and article reading experience", async ({
 
   await page.goto("/blog/digital-security-basics");
   await expect(page.getByRole("heading", { name: /امنیت دیجیتال برای همه/ })).toBeVisible();
-  await expect(page.getByText(/دقیقه مطالعه/)).toBeVisible();
+  await expect(page.getByText(/دقیقه مطالعه/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "منابع" })).toBeVisible();
   // Sticky TOC rail (desktop) links to positional heading anchors.
   const toc = page.getByRole("navigation", { name: "فهرست مطالب مقاله" });
