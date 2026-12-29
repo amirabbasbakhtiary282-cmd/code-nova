@@ -100,6 +100,7 @@ jobs:
       # Apply migrations once, up front, so parallel test workers never race on
       # creating drizzle.__drizzle_migrations.
       - run: npm run db:migrate
+      - run: npm run db:verify
       - run: npm run db:seed
       - run: npm run db:status
       - run: npm test

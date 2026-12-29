@@ -11,6 +11,10 @@
 > این workflow را merge کردن **خودش هیچ کاری روی دیتابیس انجام نمی‌دهد**.
 > فقط وقتی یک انسان آن را دستی از تب Actions اجرا کند (+ فقط روی `main`).
 
+> روی Render نیازی به اجرای دستی `db:migrate` نیست: استارت سرویس
+> (`npm run start` → `prestart`) خودش migration را اعمال و schema را تأیید می‌کند.
+> این workflow برای bootstrap اولیه و ساخت Super Admin است.
+
 ## گام‌های workflow به ترتیب
 
 1. `npm ci` — نصب دقیق وابستگی‌ها از lockfile.
@@ -20,9 +24,12 @@
 3. `npm run db:migrate` — اعمال migrationهای commit‌شده در `drizzle-pg/`
    (idempotent؛ جدول `drizzle.__drizzle_migrations` جلوی اجرای دوباره را
    می‌گیرد).
-4. `npm run db:status` — بررسی فقط‌خواندنی: reachable و schema migrated.
+4. `npm run db:verify` — بررسی فقط‌خواندنی سلامت schema: آخرین migration،
+   ۴۲ جدول (شامل ۱۴ جدول NovaVerse)، قابل‌کوئری بودن `novaverse_profiles`،
+   ایندکس‌ها و constraintهای کلیدی، و سالم بودن جدول‌های قدیمی.
+5. `npm run db:status` — بررسی فقط‌خواندنی: reachable + همان گزارش کامل schema.
    اگر migration ناقص باشد اینجا خطا می‌دهد و provisioning اجرا نمی‌شود.
-5. `npm run admin:provision` — ساخت (یا اعتبارسنجی idempotent) حساب
+6. `npm run admin:provision` — ساخت (یا اعتبارسنجی idempotent) حساب
    Super Admin از روی Secretها؛ رمز اولیه فقط به‌صورت bcrypt hash ذخیره
    می‌شود و حساب بلافاصله قابل استفاده است (هیچ اجبار تغییر رمزی وجود
    ندارد).

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/copy-fonts.mjs",
     "build": "next build",
-    "prestart": "node scripts/copy-fonts.mjs",
+    "prestart": "tsx --tsconfig tsconfig.json scripts/prestart.ts",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -19,6 +19,7 @@
     "e2e:install": "playwright install chromium firefox webkit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.pg.ts",
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db-migrate.ts",
+    "db:verify": "tsx --tsconfig tsconfig.json scripts/db-verify.ts",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db-seed.ts",
     "db:seed:blog": "tsx --tsconfig tsconfig.json scripts/db-seed-blog.ts",
     "db:status": "tsx --tsconfig tsconfig.json scripts/db-status.ts",
@@ -49,6 +50,7 @@
     "react-dom": "19.2.6",
     "react-markdown": "^10.1.0",
     "tailwind-merge": "^3.7.0",
+    "tsx": "^4.23.15",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
@@ -67,7 +69,6 @@
     "postcss": "8.5.32",
     "prisma": "^7.10.1",
     "tailwindcss": "4.1.17",
-    "tsx": "^4.23.15",
     "typescript": "5.9.3",
     "vitest": "^5.1.2"
   },
@@ -75,5 +76,8 @@
     "dompurify": "3.5.2",
     "postcss-selector-parser": "7.2.1",
     "mysql2": "3.27.0"
+  },
+  "engines": {
+    "node": ">=22 <23"
   }
 }

@@ -879,6 +879,8 @@ const rolesRepo: RoleRepository = {
       .select({ role: schema.userRoles.role })
       .from(schema.userRoles)
       .where(eq(schema.userRoles.userId, userId))
+      // Same deterministic contract as the PostgreSQL driver.
+      .orderBy(schema.userRoles.role)
       .all();
     return normalizeRoles(rows.map((row) => row.role));
   },

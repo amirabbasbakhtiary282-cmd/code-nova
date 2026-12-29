@@ -100,6 +100,8 @@ type PgRuntime = {
 const globalForPg = globalThis as typeof globalThis & {
   __codenovaPgRuntime?: PgRuntime;
   __codenovaPgConnecting?: Promise<PgRuntime>;
+  /** In-process single-flight guard for migrations (see migratePgDatabase). */
+  __codenovaPgMigrating?: Promise<void>;
 };
 
 function queryParam(connectionString: string, name: string): string | undefined {
@@ -396,21 +398,152 @@ export function shouldAutoSeed(driver: DbDriver): boolean {
   return driver === "pglite";
 }
 
-/** Applies every pending Drizzle migration from ./drizzle-pg. Idempotent. */
-export async function migratePgDatabase(runtime?: PgRuntime): Promise<void> {
-  const rt = runtime ?? (await connect());
-  if (!fs.existsSync(MIGRATIONS_FOLDER)) {
-    throw new Error(
-      `PostgreSQL migrations folder not found at ${MIGRATIONS_FOLDER}. ` +
-        "Deploy the repository including drizzle-pg/ (or run migrations before starting the app).",
+/**
+ * Advisory lock key for schema migrations. A single fixed key means every
+ * CodeNova process (Render instance, manual deploy step, CI job) queues on the
+ * same lock. It is deliberately NOT derived from the database name, so two
+ * services that share a database can never migrate it concurrently either.
+ */
+export const MIGRATION_ADVISORY_LOCK_KEY = 6_842_117;
+
+/** Minimal client surface `withMigrationLock` needs (pg Client or a fake in tests). */
+export interface MigrationLockClient {
+  query(text: string, values?: unknown[]): Promise<{ rows?: Array<Record<string, unknown>> }>;
+}
+
+export interface MigrationLockOptions {
+  /** Total time to wait for the lock before failing loudly. */
+  timeoutMs?: number;
+  /** Delay between `pg_try_advisory_lock` attempts. */
+  pollMs?: number;
+  /** Injectable clock/sleep so the timeout path is testable without waiting. */
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const DEFAULT_LOCK_TIMEOUT_MS = 180_000;
+const DEFAULT_LOCK_POLL_MS = 1_000;
+
+/**
+ * Runs `fn` while holding a PostgreSQL session-level advisory lock.
+ *
+ * Why not just let Drizzle migrate? Two Render instances (or a deploy that
+ * overlaps a restart) would both run `CREATE TABLE`/`ALTER TABLE` and one would
+ * fail with "relation already exists" half-way through. Drizzle records applied
+ * migrations but does not serialise concurrent migrators, so the lock lives
+ * here, around the official migrator.
+ *
+ * The lock is taken with `pg_try_advisory_lock` in a bounded loop (so a stuck
+ * holder fails a deploy loudly instead of hanging it forever) on a dedicated
+ * connection, and always released in a `finally`.
+ */
+export async function withMigrationLock<T>(
+  client: MigrationLockClient,
+  fn: () => Promise<T>,
+  options: MigrationLockOptions = {},
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
+  const pollMs = options.pollMs ?? DEFAULT_LOCK_POLL_MS;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const deadline = now() + timeoutMs;
+
+  let acquired = false;
+  let waitedMs = 0;
+  while (!acquired) {
+    const result = await client.query("select pg_try_advisory_lock($1) as locked", [MIGRATION_ADVISORY_LOCK_KEY]);
+    acquired = Boolean(result.rows?.[0]?.locked);
+    if (acquired) break;
+    if (now() >= deadline) {
+      throw new Error(
+        `Timed out after ${timeoutMs}ms waiting for the PostgreSQL migration advisory lock ` +
+          `(key ${MIGRATION_ADVISORY_LOCK_KEY}). Another instance is migrating, or a previous run died ` +
+          "while holding the lock (check pg_locks / pg_stat_activity); the deploy was stopped instead of " +
+          "migrating concurrently.",
+      );
+    }
+    waitedMs += pollMs;
+    await sleep(pollMs);
+  }
+
+  if (waitedMs > 0) {
+    console.log(`[db] migration lock acquired after waiting ${waitedMs}ms`);
+  }
+
+  try {
+    return await fn();
+  } finally {
+    try {
+      await client.query("select pg_advisory_unlock($1)", [MIGRATION_ADVISORY_LOCK_KEY]);
+    } catch (error) {
+      // The session is about to be released anyway, which drops session locks;
+      // log it so a broken pool connection does not pass silently.
+      console.error("[db] failed to release the migration advisory lock:", error instanceof Error ? error.message : error);
+    }
+  }
+}
+
+async function migrateWithPostgresLock(rt: PgRuntime): Promise<void> {
+  const pool = rt.pool;
+  if (!pool) {
+    throw new DbConfigError("The PostgreSQL runtime has no connection pool; cannot take the migration lock.");
+  }
+  const client = await pool.connect();
+  try {
+    await withMigrationLock(
+      {
+        query: async (text, values) => {
+          const result = await client.query(text, values as unknown[] | undefined);
+          return { rows: result.rows as Array<Record<string, unknown>> };
+        },
+      },
+      () => migrateNodePg(rt.db as never, { migrationsFolder: MIGRATIONS_FOLDER }),
+      { timeoutMs: parsePositiveInt(process.env.DB_MIGRATION_LOCK_TIMEOUT_MS, DEFAULT_LOCK_TIMEOUT_MS, 1_800_000) },
     );
+  } finally {
+    client.release();
   }
-  if (rt.driver === "postgres") {
-    await migrateNodePg(rt.db as never, { migrationsFolder: MIGRATIONS_FOLDER });
-  } else {
-    await migratePglite(rt.db as never, { migrationsFolder: MIGRATIONS_FOLDER });
+}
+
+/**
+ * Applies every pending Drizzle migration from ./drizzle-pg through the
+ * official Drizzle migrator. Idempotent, and safe to call concurrently:
+ *
+ *   • inside one process, callers share a single in-flight promise
+ *     (single-flight), so the migrator never runs twice concurrently;
+ *   • across processes/instances, PostgreSQL callers serialise on an advisory
+ *     lock (`withMigrationLock`), so the second instance waits and then sees
+ *     "nothing pending".
+ *
+ * The embedded engine (PGlite) is single-process by design, so single-flight is
+ * its serialisation; a file-backed PGlite directory is never shared between
+ * processes.
+ */
+export async function migratePgDatabase(runtime?: PgRuntime): Promise<void> {
+  if (globalForPg.__codenovaPgMigrating) return globalForPg.__codenovaPgMigrating;
+
+  const run = (async () => {
+    const rt = runtime ?? (await connect());
+    if (!fs.existsSync(MIGRATIONS_FOLDER)) {
+      throw new Error(
+        `PostgreSQL migrations folder not found at ${MIGRATIONS_FOLDER}. ` +
+          "Deploy the repository including drizzle-pg/ (or run migrations before starting the app).",
+      );
+    }
+    if (rt.driver === "postgres") {
+      await migrateWithPostgresLock(rt);
+    } else {
+      await migratePglite(rt.db as never, { migrationsFolder: MIGRATIONS_FOLDER });
+    }
+    rt.migrated = true;
+  })();
+
+  globalForPg.__codenovaPgMigrating = run;
+  try {
+    await run;
+  } finally {
+    globalForPg.__codenovaPgMigrating = undefined;
   }
-  rt.migrated = true;
 }
 
 /** Upserts the course/lesson/exercise catalog. Idempotent. */
@@ -498,6 +631,17 @@ function rowsOf<T>(result: unknown): T[] {
 }
 
 /**
+ * Connection for read-only diagnostics (schema verification, `db:verify`).
+ *
+ * Deliberately bypasses `prepareRuntime`: a verification step must never
+ * migrate or seed as a side effect — it reports the schema it actually found.
+ */
+export async function getPgDiagnosticDb(): Promise<AppPgDatabase> {
+  const runtime = await connect();
+  return runtime.db;
+}
+
+/**
  * Read-only connectivity probe. It opens (or reuses) a connection and runs
  * SELECTs only — it never migrates, never seeds and never writes. This is what
  * /api/health and `npm run db:status` use.
@@ -524,7 +668,13 @@ export async function probePgDb(): Promise<DbProbe> {
       );
       const applied = Number(rows[0]?.count ?? 0);
       probe.migrationsApplied = Number.isFinite(applied) ? applied : 0;
-      probe.schemaReady = (probe.migrationsApplied ?? 0) > 0;
+      // Recorded migrations alone do not prove the schema is usable (a crash
+      // between DDL and bookkeeping, a restored partial dump, a manual drop).
+      // Require the core table every request path depends on.
+      if ((probe.migrationsApplied ?? 0) > 0) {
+        const core = rowsOf<{ name: string | null }>(await runtime.db.execute(sql`select to_regclass('public.users')::text as name`));
+        probe.schemaReady = Boolean(core[0]?.name);
+      }
     } catch {
       // Migration bookkeeping table missing → database reachable but not migrated.
     }

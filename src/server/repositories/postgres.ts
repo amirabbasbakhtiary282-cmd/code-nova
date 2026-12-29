@@ -827,7 +827,10 @@ const rolesRepo: RoleRepository = {
     const rows = await db
       .select({ role: schema.userRoles.role })
       .from(schema.userRoles)
-      .where(eq(schema.userRoles.userId, userId));
+      .where(eq(schema.userRoles.userId, userId))
+      // Deterministic order: PostgreSQL returns heap order otherwise, which
+      // made role lists (and their assertions/UI) vary between runs.
+      .orderBy(schema.userRoles.role);
     return normalizeRoles(rows.map((row) => row.role));
   },
 
