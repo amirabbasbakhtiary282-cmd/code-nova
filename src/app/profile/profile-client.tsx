@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { Bookmark, BookOpenCheck, Mail, Map, NotebookPen, ShieldCheck, Sparkles, Trophy, UserRound } from "lucide-react";
+import { signOut, useSession } from "next-auth/react";
+import { Bell, Bookmark, BookOpenCheck, KeyRound, LogOut, Mail, Map, NotebookPen, ShieldCheck, Sparkles, Trophy, UserRound } from "lucide-react";
 import { BrandMark } from "@/components/layout/brand";
 import { PageIntro } from "@/components/layout/page-intro";
 import { Alert } from "@/components/ui/alert";
@@ -84,6 +84,45 @@ export default function ProfileClient() {
           <Card>
             <CardTitle className="flex items-center gap-2"><Trophy className="h-4 w-4 text-warning" aria-hidden /> آخرین تلاش‌های آزمون</CardTitle>
             {stats.recentAttempts.length > 0 ? <div className="mt-4 flex flex-wrap gap-2">{stats.recentAttempts.map((attempt, index) => <Badge key={`${attempt.createdAt}-${index}`} variant={attempt.passed ? "success" : "neutral"}>{courseTitle(attempt.courseSlug)} · {attempt.percent}٪</Badge>)}</div> : <CardBody className="mt-3">هنوز آزمونی ثبت نشده است.</CardBody>}
+          </Card>
+
+          <Card>
+            <CardTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4 text-primary" aria-hidden /> تنظیمات حساب و امنیت</CardTitle>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Link href="/notifications" className="flex items-center gap-3 rounded-xl border border-border p-4 transition-colors hover:border-primary/40">
+                <Bell className="h-5 w-5 text-primary" aria-hidden />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">تنظیمات اعلان‌ها</p>
+                  <p className="mt-1 text-xs text-muted-foreground">دسته‌بندی اعلان‌ها، Push و ساعت سکوت</p>
+                </div>
+              </Link>
+              <Link href="/portfolio" className="flex items-center gap-3 rounded-xl border border-border p-4 transition-colors hover:border-primary/40">
+                <UserRound className="h-5 w-5 text-primary" aria-hidden />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">حریم خصوصی پروژه‌ها</p>
+                  <p className="mt-1 text-xs text-muted-foreground">کنترل عمومی یا خصوصی بودن هر پروژه</p>
+                </div>
+              </Link>
+            </div>
+            <div className="mt-4 rounded-xl bg-surface-elevated p-4">
+              <p className="text-xs leading-6 text-muted-foreground">
+                نشست شما نوعی امن و بدون وضعیت (JWT) است
+                {session?.expires ? (
+                  <> و تا <span className="font-semibold text-foreground">{new Date(session.expires).toLocaleDateString("fa-IR")}</span> معتبر است</>
+                ) : null}.
+                خروج از این دستگاه، کوکی نشست را پاک می‌کند. فهرست دستگاه‌های فعال در این
+                معماری قابل شمارش نیست؛ در صورت غیرفعال شدن حساب توسط مدیریت، دسترسی در
+                درخواست بعدی قطع می‌شود. برای خروج از همه دستگاه‌ها، باید در هر دستگاه
+                جداگانه خارج شوید.
+              </p>
+              <button
+                type="button"
+                onClick={() => void signOut({ callbackUrl: "/" })}
+                className="mt-3 inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-error/50 hover:text-error"
+              >
+                <LogOut className="h-4 w-4" aria-hidden /> خروج از این دستگاه
+              </button>
+            </div>
           </Card>
         </div>
       </div>
