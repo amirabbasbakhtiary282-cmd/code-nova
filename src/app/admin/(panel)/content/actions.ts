@@ -3,7 +3,10 @@
 // Server Actions for the admin content studio (lessons & exercises).
 //
 // Security properties (each mirrors admin course management):
-//  - every action starts with requireAdminPermission("admin:content:manage");
+//  - every action starts with a server-side requireAdminPermission boundary;
+//    lifecycle transitions additionally enforce the per-operation permission
+//    (author tier `content:manage` vs reviewer tier `content:review`) inside
+//    the service, against the verified session;
 //  - the actor id comes from the verified session, never from the form;
 //  - inputs are read by name from FormData and validated server-side
 //    (slug pattern, allowlists, length caps, JSON shape for mistakes);
@@ -165,20 +168,15 @@ export async function setLessonStatusAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   try {
-    const actor = await requireAdminPermission("admin:content:manage");
+    // Boundary check only; the per-operation permission (author vs reviewer
+    // tier) is enforced inside the service against the verified session.
+    const actor = await requireAdminPermission("admin:content:view");
     if (!isConfirmed(formData)) return failure(CONFIRM_REQUIRED);
 
     const courseSlug = text(formData, "courseSlug");
     const lessonSlug = text(formData, "lessonSlug");
-    const operation = formData.get("operation");
-    if (operation !== "publish" && operation !== "unpublish") {
-      return failure("عملیات نامعتبر است.");
-    }
-    const outcome = await setLessonStatus(actor, {
-      courseSlug,
-      lessonSlug,
-      status: operation === "publish" ? "published" : "draft",
-    });
+    const operation = text(formData, "operation");
+    const outcome = await setLessonStatus(actor, { courseSlug, lessonSlug, operation });
     return finish(outcome, [
       `/admin/content/lessons/${courseSlug}/${lessonSlug}`,
       `/courses/${courseSlug}`,
@@ -243,18 +241,14 @@ export async function setExerciseStatusAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   try {
-    const actor = await requireAdminPermission("admin:content:manage");
+    // Boundary check only; the per-operation permission (author vs reviewer
+    // tier) is enforced inside the service against the verified session.
+    const actor = await requireAdminPermission("admin:content:view");
     if (!isConfirmed(formData)) return failure(CONFIRM_REQUIRED);
 
     const slug = text(formData, "slug");
-    const operation = formData.get("operation");
-    if (operation !== "publish" && operation !== "unpublish") {
-      return failure("عملیات نامعتبر است.");
-    }
-    const outcome = await setExerciseStatus(actor, {
-      slug,
-      status: operation === "publish" ? "published" : "draft",
-    });
+    const operation = text(formData, "operation");
+    const outcome = await setExerciseStatus(actor, { slug, operation });
     return finish(outcome, [`/admin/content/exercises/${slug}`, `/exercises`, `/lab`]);
   } catch (error) {
     return mapError(error, "content.exercise.status");

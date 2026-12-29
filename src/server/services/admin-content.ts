@@ -29,6 +29,7 @@ import type {
   LessonPatch,
   ExercisePatch,
 } from "@/server/repositories/types";
+import { CONTENT_STATUSES } from "@/server/repositories/types";
 
 export const ADMIN_CONTENT_PAGE_SIZE = 20;
 const MAX_SEARCH_LENGTH = 100;
@@ -44,7 +45,7 @@ const MAX_MISTAKES = 20;
 const MAX_DURATION_MINUTES = 100_000;
 const MAX_ORDER_INDEX = 10_000;
 
-export const ADMIN_CONTENT_STATUSES = ["all", "published", "draft"] as const;
+export const ADMIN_CONTENT_STATUSES = ["all", ...CONTENT_STATUSES] as const;
 export const CONTENT_STATUS_FILTERS = ADMIN_CONTENT_STATUSES;
 export const EXERCISE_DIFFICULTIES = ["easy", "challenge"] as const;
 
@@ -95,8 +96,11 @@ function parseSharedListQuery(params: RawSearchParams) {
   const statusRaw = firstValue(params.status).trim();
   let status: "all" | ContentStatus = "all";
   if (statusRaw) {
-    if (statusRaw === "all" || statusRaw === "published" || statusRaw === "draft") status = statusRaw;
-    else throw new AdminContentInputError("وضعیت انتخاب‌شده معتبر نیست.");
+    if (statusRaw === "all" || (CONTENT_STATUSES as readonly string[]).includes(statusRaw)) {
+      status = statusRaw as "all" | ContentStatus;
+    } else {
+      throw new AdminContentInputError("وضعیت انتخاب‌شده معتبر نیست.");
+    }
   }
 
   const courseRaw = firstValue(params.course).trim().toLowerCase();
@@ -416,13 +420,14 @@ export function parseExercisePatch(input: ExerciseWriteInput): ExercisePatch {
 
 export type AdminContentOutcome =
   | { ok: true; changed: boolean; message: string }
-  | { ok: false; reason: "not_found" | "slug_taken" | "entity_mismatch" | "validation"; message: string };
+  | { ok: false; reason: "not_found" | "slug_taken" | "entity_mismatch" | "validation" | "invalid_transition"; message: string };
 
 const DENIAL_MESSAGES = {
   not_found: "محتوای موردنظر پیدا نشد.",
   slug_taken: "این شناسه (slug) قبلاً استفاده شده است.",
   entity_mismatch: "بازبینی با این موجودیت هم‌خوانی ندارد.",
   validation: "ورودی نامعتبر است.",
+  invalid_transition: "این تغییر وضعیت در چرخه انتشار مجاز نیست (پیش‌نویس → بازبینی → تأیید → انتشار).",
 } as const;
 
 export interface LessonDraftInput {
@@ -508,45 +513,78 @@ export async function updateExercise(
   };
 }
 
+/**
+ * Content Studio lifecycle operations. The target status alone is ambiguous
+ * (reject/revise/unpublish all land on `draft`), so the UI sends the operation
+ * and each operation maps to exactly one target status + one required
+ * permission: authors (content:manage) submit and pull back; reviewers
+ * (content:review) approve, reject and publish. The repository re-validates
+ * the from→to transition inside the write transaction.
+ */
+export type ContentOperation = "submit_review" | "approve" | "reject" | "publish" | "revise" | "unpublish";
+
+export const CONTENT_OPERATIONS: Readonly<
+  Record<ContentOperation, { status: ContentStatus; permission: AdminPermission }>
+> = {
+  submit_review: { status: "in_review", permission: "admin:content:manage" },
+  approve: { status: "approved", permission: "admin:content:review" },
+  reject: { status: "draft", permission: "admin:content:review" },
+  publish: { status: "published", permission: "admin:content:review" },
+  revise: { status: "draft", permission: "admin:content:manage" },
+  unpublish: { status: "draft", permission: "admin:content:manage" },
+};
+
+function parseContentOperation(raw: unknown): ContentOperation {
+  if (typeof raw !== "string" || !(raw in CONTENT_OPERATIONS)) {
+    throw new AdminContentInputError("عملیات انتخاب‌شده معتبر نیست.");
+  }
+  return raw as ContentOperation;
+}
+
+const CONTENT_OPERATION_MESSAGES: Record<"lesson" | "exercise", Record<ContentOperation, string>> = {
+  lesson: {
+    submit_review: "درس برای بازبینی ارسال شد؛ پس از تأیید بازبین قابل انتشار است.",
+    approve: "درس تأیید شد و اکنون قابل انتشار است.",
+    reject: "درس به پیش‌نویس بازگشت؛ نویسنده می‌تواند اصلاح و دوباره ارسال کند.",
+    publish: "درس منتشر شد و برای یادگیرندگان نمایش داده می‌شود.",
+    revise: "درس برای بازبینی مجدد به پیش‌نویس بازگشت.",
+    unpublish: "درس از انتشار خارج شد (پیش‌نویس) و دیگر نمایش داده نمی‌شود.",
+  },
+  exercise: {
+    submit_review: "تمرین برای بازبینی ارسال شد؛ پس از تأیید بازبین قابل انتشار است.",
+    approve: "تمرین تأیید شد و اکنون قابل انتشار است.",
+    reject: "تمرین به پیش‌نویس بازگشت؛ نویسنده می‌تواند اصلاح و دوباره ارسال کند.",
+    publish: "تمرین منتشر شد و در فهرست عمومی نمایش داده می‌شود.",
+    revise: "تمرین برای بازبینی مجدد به پیش‌نویس بازگشت.",
+    unpublish: "تمرین از انتشار خارج شد (پیش‌نویس) و دیگر نمایش داده نمی‌شود.",
+  },
+};
+
 export async function setLessonStatus(
   actor: AuthorizedAdmin,
-  input: { courseSlug: unknown; lessonSlug: unknown; status: unknown },
+  input: { courseSlug: unknown; lessonSlug: unknown; operation: unknown },
 ): Promise<AdminContentOutcome> {
-  assertCan(actor, "admin:content:manage");
+  const operation = parseContentOperation(input.operation);
+  const { status, permission } = CONTENT_OPERATIONS[operation];
+  assertCan(actor, permission);
   const courseSlug = parseContentSlug(input.courseSlug, "دوره");
   const lessonSlug = parseContentSlug(input.lessonSlug, "درس");
-  if (input.status !== "published" && input.status !== "draft") {
-    throw new AdminContentInputError("وضعیت انتخاب‌شده معتبر نیست.");
-  }
-  const result = await getRepositories().adminContent.setLessonStatus({ actorId: actor.userId, courseSlug, lessonSlug, status: input.status });
+  const result = await getRepositories().adminContent.setLessonStatus({ actorId: actor.userId, courseSlug, lessonSlug, status });
   if (!result.ok) return { ok: false, reason: result.reason, message: DENIAL_MESSAGES[result.reason] };
-  return {
-    ok: true,
-    changed: result.changed,
-    message: input.status === "published"
-      ? "درس منتشر شد و برای یادگیرندگان نمایش داده می‌شود."
-      : "درس از انتشار خارج شد (پیش‌نویس) و دیگر نمایش داده نمی‌شود.",
-  };
+  return { ok: true, changed: result.changed, message: CONTENT_OPERATION_MESSAGES.lesson[operation] };
 }
 
 export async function setExerciseStatus(
   actor: AuthorizedAdmin,
-  input: { slug: unknown; status: unknown },
+  input: { slug: unknown; operation: unknown },
 ): Promise<AdminContentOutcome> {
-  assertCan(actor, "admin:content:manage");
+  const operation = parseContentOperation(input.operation);
+  const { status, permission } = CONTENT_OPERATIONS[operation];
+  assertCan(actor, permission);
   const slug = parseContentSlug(input.slug, "تمرین");
-  if (input.status !== "published" && input.status !== "draft") {
-    throw new AdminContentInputError("وضعیت انتخاب‌شده معتبر نیست.");
-  }
-  const result = await getRepositories().adminContent.setExerciseStatus({ actorId: actor.userId, slug, status: input.status });
+  const result = await getRepositories().adminContent.setExerciseStatus({ actorId: actor.userId, slug, status });
   if (!result.ok) return { ok: false, reason: result.reason, message: DENIAL_MESSAGES[result.reason] };
-  return {
-    ok: true,
-    changed: result.changed,
-    message: input.status === "published"
-      ? "تمرین منتشر شد و در فهرست عمومی نمایش داده می‌شود."
-      : "تمرین از انتشار خارج شد (پیش‌نویس) و دیگر نمایش داده نمی‌شود.",
-  };
+  return { ok: true, changed: result.changed, message: CONTENT_OPERATION_MESSAGES.exercise[operation] };
 }
 
 /** Rolls a lesson/exercise back to an earlier snapshot. The pre-rollback state is itself snapshotted first. */

@@ -68,6 +68,22 @@ async function makeAdmin(name: string) {
   return user;
 }
 
+async function makeRoleUser(name: string, role: string) {
+  seq += 1;
+  const user = await repos.users.createUser({
+    name,
+    email: `content-${role}-${seq}-${Date.now()}@example.test`,
+    passwordHash: "not-a-real-hash",
+  });
+  const db = await getPgDb();
+  await db.insert(schema.userRoles).values({ userId: user.id, role }).onConflictDoNothing();
+  return user;
+}
+
+function roleActor(userId: number, roles: string[]): AuthorizedAdmin {
+  return { status: "authorized", userId, name: "نقش آزمایشی", email: "role@example.test", roles };
+}
+
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
@@ -246,20 +262,36 @@ describe("lesson studio — draft lifecycle, editing, revisions", () => {
     expect(outcome).toMatchObject({ ok: false, reason: "not_found" });
   });
 
-  it("publishes and unpublishes; the public projection follows immediately", async () => {
-    const admin = await makeAdmin("مدیر انتشار درس");
+  it("walks the full lifecycle draft → in_review → approved → published; the public projection follows", async () => {
+    const admin = await makeAdmin("مدیر چرخه انتشار");
     const actor = adminActor(admin.id);
-    const slug = draftSlug("studio-publish");
-    await createLessonDraft(actor, { courseSlug: "html-basics", slug, title: "درس انتشار و لغو انتشار" });
+    const slug = draftSlug("studio-lifecycle");
+    await createLessonDraft(actor, { courseSlug: "html-basics", slug, title: "درس چرخه انتشار" });
 
     // Draft → invisible to the public projection.
     expect(await repos.adminContent.getPublicLesson("html-basics", slug)).toBeNull();
 
-    const published = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, status: "published" });
+    // Publishing straight from draft is rejected by the state machine.
+    const skipped = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "publish" });
+    expect(skipped).toMatchObject({ ok: false, reason: "invalid_transition" });
+
+    // draft → in_review: still invisible.
+    const submitted = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" });
+    expect(submitted).toMatchObject({ ok: true, changed: true });
+    expect((await getAdminLesson(actor, "html-basics", slug))?.status).toBe("in_review");
+    expect(await repos.adminContent.getPublicLesson("html-basics", slug)).toBeNull();
+
+    // in_review → approved: still invisible (approval ≠ publication).
+    const approved = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "approve" });
+    expect(approved).toMatchObject({ ok: true, changed: true });
+    expect((await getAdminLesson(actor, "html-basics", slug))?.status).toBe("approved");
+    expect(await repos.adminContent.getPublicLesson("html-basics", slug)).toBeNull();
+
+    // approved → published: visible.
+    const published = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "publish" });
     expect(published).toMatchObject({ ok: true, changed: true });
     const publicLesson = await repos.adminContent.getPublicLesson("html-basics", slug);
     expect(publicLesson?.slug).toBe(slug);
-
     const publicList = await repos.adminContent.listPublicLessons("html-basics");
     expect(publicList.some((lesson) => lesson.slug === slug)).toBe(true);
 
@@ -267,17 +299,48 @@ describe("lesson studio — draft lifecycle, editing, revisions", () => {
     const db = await getPgDb();
     const auditCount = async () => {
       const result = (await db.execute(
-        sql`select count(*)::int as c from audit_logs where action in ('admin.lesson.publish','admin.lesson.unpublish') and meta::text like ${"%" + slug + "%"}`,
+        sql`select count(*)::int as c from audit_logs where action in ('admin.lesson.publish','admin.lesson.unpublish','admin.lesson.submit_review','admin.lesson.approve') and meta::text like ${"%" + slug + "%"}`,
       )) as unknown as { rows: Array<{ c: number }> };
       return result.rows[0]?.c ?? 0;
     };
     const before = await auditCount();
-    await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, status: "published" });
+    expect(before).toBeGreaterThanOrEqual(3);
+    await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "publish" });
     expect(await auditCount()).toBe(before);
 
-    const unpublished = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, status: "draft" });
+    // published → draft (unpublish): hidden again.
+    const unpublished = await setLessonStatus(actor, { courseSlug: "html-basics", lessonSlug: slug, operation: "unpublish" });
     expect(unpublished).toMatchObject({ ok: true, changed: true });
     expect(await repos.adminContent.getPublicLesson("html-basics", slug)).toBeNull();
+  });
+
+  it("separates author and reviewer tiers and supports reject back to draft", async () => {
+    const manager = await makeAdmin("مدیر ارسال‌کننده");
+    const reviewer = await makeRoleUser("بازبین درس", "reviewer");
+    const author = adminActor(manager.id);
+    const review = roleActor(reviewer.id, ["learner", "reviewer"]);
+    const slug = draftSlug("studio-tier");
+    await createLessonDraft(author, { courseSlug: "html-basics", slug, title: "درس تفکیک نقش" });
+
+    // Reviewer cannot submit (author tier) or edit content.
+    await expect(
+      setLessonStatus(review, { courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" }),
+    ).rejects.toBeInstanceOf(AdminContentPermissionError);
+    await expect(
+      updateLesson(review, { courseSlug: "html-basics", lessonSlug: slug, patch: { title: "عنوان ممنوع برای بازبین" } }),
+    ).rejects.toBeInstanceOf(AdminContentPermissionError);
+
+    // Author submits; reviewer rejects → back to draft.
+    expect((await setLessonStatus(author, { courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" })).ok).toBe(true);
+    const rejected = await setLessonStatus(review, { courseSlug: "html-basics", lessonSlug: slug, operation: "reject" });
+    expect(rejected).toMatchObject({ ok: true, changed: true });
+    expect((await getAdminLesson(author, "html-basics", slug))?.status).toBe("draft");
+
+    // Second round: submit → approve → publish by the reviewer tier.
+    expect((await setLessonStatus(author, { courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" })).ok).toBe(true);
+    expect((await setLessonStatus(review, { courseSlug: "html-basics", lessonSlug: slug, operation: "approve" })).ok).toBe(true);
+    expect((await setLessonStatus(review, { courseSlug: "html-basics", lessonSlug: slug, operation: "publish" })).ok).toBe(true);
+    expect((await repos.adminContent.getPublicLesson("html-basics", slug))?.slug).toBe(slug);
   });
 
   it("rolls a lesion back to an earlier snapshot and keeps the pre-rollback state", async () => {
@@ -300,11 +363,14 @@ describe("lesson studio — draft lifecycle, editing, revisions", () => {
     expect(after?.revisions.length).toBe((detail?.revisions.length ?? 0) + 1);
   });
 
-  it("setLessonStatus requires the manage permission", async () => {
+  it("setLessonStatus rejects learners and unknown operations", async () => {
     const admin = await makeAdmin("مدیر بدون مجوز درس");
     await expect(
-      setLessonStatus(learnerActor(admin.id), { courseSlug: "html-basics", lessonSlug: "what-is-html", status: "draft" }),
+      setLessonStatus(learnerActor(admin.id), { courseSlug: "html-basics", lessonSlug: "what-is-html", operation: "unpublish" }),
     ).rejects.toBeInstanceOf(AdminContentPermissionError);
+    await expect(
+      setLessonStatus(adminActor(admin.id), { courseSlug: "html-basics", lessonSlug: "what-is-html", operation: "teleport" }),
+    ).rejects.toBeInstanceOf(AdminContentInputError);
   });
 });
 
@@ -322,7 +388,7 @@ describe("exercise studio", () => {
     expect(seeded?.starterCode.length).toBeGreaterThan(0);
   });
 
-  it("creates a draft exercise that is invisible publicly until published", async () => {
+  it("creates a draft exercise that follows the lifecycle and is invisible until published", async () => {
     const admin = await makeAdmin("سازنده تمرین");
     const actor = adminActor(admin.id);
     const slug = draftSlug("studio-ex-draft");
@@ -333,12 +399,20 @@ describe("exercise studio", () => {
     const items = await repos.adminContent.listPublicExerciseItems();
     expect(items.some((item) => item.slug === slug)).toBe(false);
 
-    const published = await setExerciseStatus(actor, { slug, status: "published" });
+    // draft → publish directly: rejected.
+    const skipped = await setExerciseStatus(actor, { slug, operation: "publish" });
+    expect(skipped).toMatchObject({ ok: false, reason: "invalid_transition" });
+
+    // draft → in_review → approved → published.
+    expect((await setExerciseStatus(actor, { slug, operation: "submit_review" })).ok).toBe(true);
+    expect((await setExerciseStatus(actor, { slug, operation: "approve" })).ok).toBe(true);
+    const published = await setExerciseStatus(actor, { slug, operation: "publish" });
     expect(published).toMatchObject({ ok: true, changed: true });
     const after = await repos.adminContent.listPublicExerciseItems();
     expect(after.some((item) => item.slug === slug)).toBe(true);
 
-    const unpublished = await setExerciseStatus(actor, { slug, status: "draft" });
+    // published → draft (unpublish): hidden again.
+    const unpublished = await setExerciseStatus(actor, { slug, operation: "unpublish" });
     expect(unpublished).toMatchObject({ ok: true, changed: true });
     const hidden = await repos.adminContent.listPublicExerciseItems();
     expect(hidden.some((item) => item.slug === slug)).toBe(false);
@@ -376,11 +450,30 @@ describe("content studio server actions", () => {
 
     const missingConfirm = await setLessonStatusAction(
       IDLE_ADMIN_ACTION_STATE,
-      form({ courseSlug: "html-basics", lessonSlug: slug, operation: "publish" }),
+      form({ courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" }),
     );
     expect(missingConfirm.status).toBe("error");
     expect(updateTagMock).not.toHaveBeenCalled();
 
+    // publish straight from draft is rejected by the lifecycle.
+    const skipped = await setLessonStatusAction(
+      IDLE_ADMIN_ACTION_STATE,
+      form({ confirm: "yes", courseSlug: "html-basics", lessonSlug: slug, operation: "publish" }),
+    );
+    expect(skipped.status).toBe("error");
+    expect(updateTagMock).not.toHaveBeenCalled();
+
+    // full cycle through the action: submit → approve → publish → unpublish.
+    const submitted = await setLessonStatusAction(
+      IDLE_ADMIN_ACTION_STATE,
+      form({ confirm: "yes", courseSlug: "html-basics", lessonSlug: slug, operation: "submit_review" }),
+    );
+    expect(submitted.status).toBe("success");
+    const approved = await setLessonStatusAction(
+      IDLE_ADMIN_ACTION_STATE,
+      form({ confirm: "yes", courseSlug: "html-basics", lessonSlug: slug, operation: "approve" }),
+    );
+    expect(approved.status).toBe("success");
     const published = await setLessonStatusAction(
       IDLE_ADMIN_ACTION_STATE,
       form({ confirm: "yes", courseSlug: "html-basics", lessonSlug: slug, operation: "publish" }),
@@ -388,10 +481,11 @@ describe("content studio server actions", () => {
     expect(published.status).toBe("success");
     expect(updateTagMock).toHaveBeenCalledWith("content-studio");
 
-    await setLessonStatusAction(
+    const unpublished = await setLessonStatusAction(
       IDLE_ADMIN_ACTION_STATE,
       form({ confirm: "yes", courseSlug: "html-basics", lessonSlug: slug, operation: "unpublish" }),
     );
+    expect(unpublished.status).toBe("success");
   });
 
   it("setExerciseStatusAction rejects a learner even with confirm=yes", async () => {

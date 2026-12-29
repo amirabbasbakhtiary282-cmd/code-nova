@@ -53,8 +53,10 @@ export function LessonFilters({ values, courses, basePath, itemLabel }: {
         </label>
         <select id="status" name="status" defaultValue={values.status || "all"} className="field">
           <option value="all">همه</option>
-          <option value="published">منتشرشده</option>
           <option value="draft">پیش‌نویس</option>
+          <option value="in_review">در حال بازبینی</option>
+          <option value="approved">تأییدشده</option>
+          <option value="published">منتشرشده</option>
         </select>
       </div>
       <div className="flex flex-wrap gap-2">

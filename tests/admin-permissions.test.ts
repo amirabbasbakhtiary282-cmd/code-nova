@@ -81,13 +81,14 @@ describe("permissionsForRoles / can", () => {
         "admin:courses:manage",
         "admin:content:view",
         "admin:content:manage",
+        "admin:content:review",
         "admin:blog:view",
         "admin:blog:manage",
         "admin:blog:review",
         "admin:feedback:view",
       ],
       writer: ["admin:access", "admin:blog:view", "admin:blog:manage"],
-      reviewer: ["admin:access", "admin:blog:view", "admin:blog:review"],
+      reviewer: ["admin:access", "admin:blog:view", "admin:blog:review", "admin:content:view", "admin:content:review"],
       instructor: ["admin:access", "admin:courses:view", "admin:content:view"],
       moderator: ["admin:access", "admin:blog:view", "admin:blog:moderate"],
       analyst: ["admin:access", "admin:stats:view", "admin:reports:view", "admin:feedback:view"],
@@ -115,6 +116,25 @@ describe("permissionsForRoles / can", () => {
     expect(can(["moderator"], "admin:blog:review")).toBe(false);
   });
 
+  it("separates the Content Studio author and reviewer tiers", () => {
+    // Reviewer holds the review tier only: can approve/reject/publish content
+    // but cannot edit it or submit it for review.
+    expect(can(["reviewer"], "admin:content:review")).toBe(true);
+    expect(can(["reviewer"], "admin:content:manage")).toBe(false);
+    // Instructor stays read-only on content.
+    expect(can(["instructor"], "admin:content:view")).toBe(true);
+    expect(can(["instructor"], "admin:content:manage")).toBe(false);
+    expect(can(["instructor"], "admin:content:review")).toBe(false);
+    // Manager tier (content_manager/admin/super_admin) holds both.
+    for (const role of ["content_manager", "admin", "super_admin"]) {
+      expect(can([role], "admin:content:manage")).toBe(true);
+      expect(can([role], "admin:content:review")).toBe(true);
+    }
+    // Blog author (writer) has no content permissions at all.
+    expect(can(["writer"], "admin:content:manage")).toBe(false);
+    expect(can(["writer"], "admin:content:review")).toBe(false);
+  });
+
   it("grants nothing to learner, mentor and unknown roles", () => {
     expect(permissionsForRoles(["learner"]).size).toBe(0);
     expect(permissionsForRoles(["mentor"]).size).toBe(0);
@@ -126,7 +146,14 @@ describe("permissionsForRoles / can", () => {
   it("unions permissions across multiple roles", () => {
     expect(permissionsForRoles(["learner", "analyst"])).toEqual(permissionsForRoles(["analyst"]));
     expect(permissionsForRoles(["writer", "reviewer"])).toEqual(
-      new Set(["admin:access", "admin:blog:view", "admin:blog:manage", "admin:blog:review"]),
+      new Set([
+        "admin:access",
+        "admin:blog:view",
+        "admin:blog:manage",
+        "admin:blog:review",
+        "admin:content:view",
+        "admin:content:review",
+      ]),
     );
     expect(permissionsForRoles(["learner", "admin"])).toEqual(new Set(ADMIN_PERMISSIONS));
   });
