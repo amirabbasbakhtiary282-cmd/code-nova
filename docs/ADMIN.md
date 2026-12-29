@@ -412,8 +412,31 @@ COMMIT;
 - مالکیت تمرین (دوره/درس) در UI تغییر نمی‌کند؛ تغییر مالکیت = تمرین جدید + لغو
   انتشار تمرین قبلی.
 
+### چرخه انتشار (Draft → Review → Approved → Published)
+وضعیت هر درس/تمرین یکی از چهار مقدار است و گذارها فقط از مسیر مجاز انجام می‌شوند
+(`CONTENT_STATUS_TRANSITIONS` در `src/server/repositories/types.ts`؛ اعتبارسنجی
+داخل همان تراکنش نوشتن — گذار نامجاز `invalid_transition` برمی‌گرداند):
+
+| گذار | عملیات | مجوز لازم |
+| --- | --- | --- |
+| `draft → in_review` | `submit_review` (ارسال برای بازبینی) | `admin:content:manage` (نویسنده) |
+| `in_review → approved` | `approve` (تأیید بازبین) | `admin:content:review` (بازبین) |
+| `in_review → draft` | `reject` (رد بازبینی) | `admin:content:review` (بازبین) |
+| `approved → published` | `publish` (انتشار) | `admin:content:review` (بازبین) |
+| `approved → draft` | `revise` (بازگشت برای بازبینی مجدد) | `admin:content:manage` (نویسنده) |
+| `published → draft` | `unpublish` (لغو انتشار) | `admin:content:manage` (نویسنده) |
+
+- تفکیک نقش‌ها: نویسنده (`content:manage`) محتوا را ویرایش و ارسال می‌کند ولی
+  **نمی‌تواند منتشر کند**؛ بازبین (`content:review`) تأیید/رد/انتشار می‌کند ولی
+  **نمی‌تواند ویرایش کند**. نقش `reviewer` فقط tier بازبینی را دارد؛
+  `content_manager`/`admin`/`super_admin` هر دو tier را دارند (مدیر)؛
+  `instructor` فقط‌خواندنی است. انتشار مستقیم از پیش‌نویس حتی برای مدیر مجاز نیست.
+- هر گذار، snapshot پیش از تغییر + ردیف audit را در همان تراکنش ثبت می‌کند؛
+  تغییر بی‌اثر (همان وضعیت) هیچ snapshot/audit جدیدی نمی‌سازد.
+
 ### قواعد
-- مجوزها: `admin:content:view` برای دیدن، `admin:content:manage` برای تغییر.
+- مجوزها: `admin:content:view` برای دیدن، `admin:content:manage` برای ویرایش/ارسال،
+  `admin:content:review` برای تأیید/رد/انتشار (جدول بالا).
 - ورودی‌ها فقط در سرور اعتبارسنجی می‌شوند: slug مطابق `^[a-z0-9][a-z0-9-]{0,118}[a-z0-9]$`،
   سقف طول برای همه‌ی فیلدها، زبان/سطح/دشواری از allowlist، JSON اشتباه‌ها با
   اعتبارسنجی شکل، اعداد با bounded int. فرم کلاینت هیچ‌چیزی را معتمد نمی‌سازد.
@@ -427,8 +450,8 @@ COMMIT;
 | --- | --- | --- |
 | `admin.lesson.create` / `admin.exercise.create` | ساخت پیش‌نویس | `courseSlug`/`lessonSlug`/`exerciseSlug` |
 | `admin.lesson.update` / `admin.exercise.update` | تغییر واقعی (changed) | شناسه‌ها + فهرست فیلدهای تغییرکرده (`changed`) |
-| `admin.lesson.publish` / `admin.lesson.unpublish` | تغییر وضعیت (changed) | شناسه‌ها، `status` |
-| `admin.exercise.publish` / `admin.exercise.unpublish` | تغییر وضعیت (changed) | `exerciseSlug`، `status` |
+| `admin.lesson.submit_review` / `.approve` / `.reject` / `.publish` / `.revise` / `.unpublish` | هر گذار چرخه انتشار (changed) | شناسه‌ها، `from`، `status` |
+| `admin.exercise.submit_review` / `.approve` / `.reject` / `.publish` / `.revise` / `.unpublish` | هر گذار چرخه انتشار (changed) | `exerciseSlug`، `from`، `status` |
 | `admin.lesson.rollback` / `admin.exercise.rollback` | بازگردانی به بازبینی | شناسه‌ها، `restoredFrom` |
 
 ### migration

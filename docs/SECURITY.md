@@ -1,5 +1,25 @@
 # SECURITY
 
+## رفع آسیب‌پذیری وابستگی‌ها (جلسه نهایی 2026-12-29)
+- `npm audit` در شروع جلسه **۱۲ مورد** (۵ high، ۷ moderate) گزارش کرد. با
+  override هدفمند در `package.json` (بدون ارتقای کورکورانه):
+  - `postcss-selector-parser` 6.1.5 → **7.2.1** (رفع DoS کوادراتیک، GHSA-67xj-gfww-g738)
+  - `mysql2` → **3.27.0** (رفع SQL injection در حالت NO_BACKSLASH_ESCAPES،
+    GHSA-f763-mv98-7rv9؛ این وابستگی فقط از مسیر مرجع Prisma/MariaDB می‌آید
+    و در runtime اصلاً import نمی‌شود)
+  - `dompurify` 3.4.17 → **3.5.2** (رفع دور‌زدن SAFE_FOR_TEMPLATES؛ transitive
+    از `monaco-editor`)
+  - نتیجه: **۷ مورد باقی‌مانده، همگی dev-only** (زنجیره‌ی کانفیگ مرجع prisma/
+    `@prisma/config`/`effect` و ابزار `drizzle-kit`/`esbuild`). هیچ‌کدام در
+    bundle runtime قرار نمی‌گیرند؛ ارتقای prisma به 8.x چون breaking و فقط
+    مرجع است، عمداً انجام نشد (مستند در `FINAL_READINESS_AUDIT.md`).
+- چرخه انتشار Content Studio اکنون state-machine سمت سرور است: گذار نامجاز
+  (مثل انتشار مستقیم پیش‌نویس) در تراکنش repository رد می‌شود؛ تفکیک مجوز
+  نویسنده (`admin:content:manage`) و بازبین (`admin:content:review`) در
+  `src/server/authz/permissions.ts` و هر گذار با audit ثبت می‌شود.
+- صفحات خطای استاندارد (`src/app/error.tsx`, `global-error.tsx`) فقط `digest`
+  امن را نمایش می‌دهند و هیچ جزئیات داخلی/stack را به کاربر افشا نمی‌کنند.
+
 ## احراز هویت
 
 - NextAuth (Auth.js) v5 با Credentials provider و session استراتژی JWT.

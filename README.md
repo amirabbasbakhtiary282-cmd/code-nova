@@ -76,11 +76,29 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
   debounce + دکمه اجرای فوری، کنسول و خطاهای runtime از iframe با
   postMessage، ذخیره خودکار draft، حالت تمرین با starter code و بررسی ساده
 - streak روزهای پیوسته با تاریخ محلی (بدون باگ UTC)
+- Nova AI (`/api/nova` + پنل درس): موتور داخلی rule-based (Tutor/Code/Path/
+  Quiz/Insights/Feedback) بدون نیاز به API خارجی؛ provider خارجی اختیاری،
+  محافظت Prompt Injection، redaction اطلاعات حساس، quota per-minute/daily،
+  timeout و fallback
+- پروژه‌ها و Portfolio (`/projects`, `/portfolio`): milestones، وضعیت پیشرفت،
+  کنترل عمومی/خصوصی، اعتبارسنجی لینک repository، مالکیت محدود به صاحب (ضد IDOR)
+- گواهی‌نامه‌ها (`/certificates`, `/certificates/verify/[code]`): صدور فقط پس از
+  تکمیل واقعی دوره، کد یکتا، صفحه اعتبارسنجی عمومی + QR، خروجی قابل چاپ
+- Nova Blog (`/blog`): انتشار/ویرایش، دنبال‌کردن، لایک، کامنت و پاسخ،
+  feedهای For You/Latest/Popular، گزارش محتوا، اعلان دنبال‌کننده جدید
+- PWA: manifest + Service Worker نسخه‌دار (`codenova-v3`) با offline fallback
+  (`/offline`)؛ پاسخ‌های `no-store`/`private` هرگز کش نمی‌شوند
+- SEO: `/sitemap.xml` (در زمان درخواست؛ درخت دوره/درس از فایل‌های محتوا +
+  پست‌های منتشرشده وبلاگ با fallback ایمن) و `/robots.txt`؛ صفحات خطای
+  استاندارد 404/500 هماهنگ با Design System
+- Content Studio با چرخه انتشار Draft → Review → Approved → Published و تفکیک
+  مجوز نویسنده/بازبین/مدیر (docs/ADMIN.md)
 
 ## خارج از محدوده (عمداً)
 - پرداخت/اشتراک واقعی (pricing فعلاً mock خواهد بود)
-- AI tutor، داوری خودکار پیشرفته تمرین‌ها
 - runner ایزوله برای اجرای کد نامطمئن (هشدار در docs/SECURITY.md)
+- provider خارجی LLM: اختیاری است و بدون API Key همه‌چیز با موتور داخلی کار می‌کند
+- Web Push در production نیازمند کلیدهای VAPID است (بدون آن، اعلان in-app کامل کار می‌کند)
 
 ## ساختار کلیدی
 - `src/app`: routeها (marketing، auth، learn، lab، dashboard، api)
@@ -96,7 +114,8 @@ npm run build   # کاملاً آفلاین: فونت‌ها محلی‌اند (
 
 ## تست
 ```bash
-npm test          # vitest: ۳۶۹ تست (repository، migration، import، grading، streak، stats، search، learning، notifications)
+npm test          # vitest: ۴۱۳ تست (repository، migration، import، grading، streak، stats، search، learning، notifications، nova-ai، projects، certificates، content studio lifecycle، permissions)
+npm run e2e       # Playwright: chromium + firefox + webkit (مرورگرها را با npm run e2e:install نصب کن)
 npm run typecheck
 npm run lint
 npm run build
